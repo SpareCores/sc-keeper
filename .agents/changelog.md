@@ -73,6 +73,8 @@ response fields and data they depend on.
 - Be specific: name the endpoints, parameters, fields and headers in backticks, and give
   versions (e.g. `sparecores-crawler` 0.12.0). Group related small changes into one
   entry instead of writing "various improvements".
+- Write in plain English, not in the order of field or parameter names: e.g. `the
+  amount of free RAM`, not `the amount of RAM free`.
 - End each entry with the PR number(s) when there is a PR, e.g. `(#123)` or
   `(#12, #15)`; no trailing period.
 
