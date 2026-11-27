@@ -130,7 +130,8 @@ Breaking changes:
 
 New features:
 
-- `/ai/assist_database_filters` for natural-language database filter extraction (#90)
+- `/ai/assist_database_filters` endpoint for natural-language database filter
+  extraction (#90)
 - Bearer tokens verified as JWTs (by JWKS) or static tokens, besides token
   introspection (#93)
 - `/databases` benchmark filters (`benchmark_id`, by default `pgbench:heavy_read_only`,
@@ -158,14 +159,14 @@ New features:
   capabilities) (#89)
 - `ha` and `ha_strategy` as `database_price` primary keys: the minimum price is the
   cheapest HA row (#89)
-- `BestDatabasePriceAllocation` for `/databases`, without `SPOT_ONLY`, which the schema
-  rejects (#89)
+- `BestDatabasePriceAllocation` enum for the `best_price_allocation` parameter of
+  `/databases`, without `SPOT_ONLY`, which the schema rejects (#89)
 
 ## June 2026
 
 Breaking changes:
 
-- `Server.network_speed` renamed to `network_speed_baseline`
+- `Server.network_speed` field renamed to `network_speed_baseline`
   ([`sparecores-crawler` 0.6.0](https://docs.sparecores.com/crawler/news#v060-june-3-2026))
 - `network_speed_min` filter on `/servers` renamed to `network_speed_baseline_min` (#84)
 
@@ -212,7 +213,7 @@ New features:
 
 Fixes:
 
-- `Benchmark` `category` from the database instead of a hardcoded value (#77)
+- `Benchmark.category` field from the database instead of a hardcoded value (#77)
 - `order_by` fields that match more than one column no longer rejected with 400 (#75)
 
 ## March 2026
