@@ -47,7 +47,7 @@ from .data_version import (
     DATA_PUBLISHED_AT_HEADER,
     DataVersionMiddleware,
 )
-from .database import get_db
+from .database import get_db, session
 from .helpers import (
     _MONTHLY_PRICE_NDIGITS,
     _PRICE_NDIGITS,
@@ -104,9 +104,9 @@ if environ.get("SENTRY_DSN"):
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # startup
-
-    # shutdown
     yield
+    # shutdown: not left to atexit, which a SIGTERM skips
+    session.cleanup()
 
 
 # ##############################################################################
