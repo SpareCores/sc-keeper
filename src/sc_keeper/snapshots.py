@@ -95,6 +95,8 @@ MANIFEST_PATH = "manifest"
 # a database hash, as in the /snapshot/{hash} routes and the local directory names
 HASH_PATTERN = re.compile(r"^[0-9a-f]{40,64}$")
 FILE_SUFFIX = ".json.gz"
+# R16: a snapshot file never changes for a hash
+CACHE_CONTROL = "private, max-age=86400, immutable"
 
 
 def snapshot_dir() -> Path:
@@ -117,19 +119,25 @@ def is_complete(hash_dir: Path) -> bool:
     return file_path(hash_dir, MANIFEST_PATH).is_file()
 
 
-def local_hashes() -> list[str]:
-    """Hashes with a complete build on this replica, newest first (R17, R18)."""
+def local_builds() -> list[tuple[str, float]]:
+    """Hashes with a complete build on this replica, with the time their manifest was
+    written, newest first."""
     root = snapshot_dir()
     if not root.is_dir():
         return []
-    manifests = []
+    builds = []
     for hash_dir in root.iterdir():
         try:
             mtime = file_path(hash_dir, MANIFEST_PATH).stat().st_mtime
         except (FileNotFoundError, NotADirectoryError):
             continue  # not a complete build, or deleted meanwhile
-        manifests.append((mtime, hash_dir.name))
-    return [name for _, name in sorted(manifests, reverse=True)]
+        builds.append((hash_dir.name, mtime))
+    return sorted(builds, key=lambda build: build[1], reverse=True)
+
+
+def local_hashes() -> list[str]:
+    """Hashes with a complete build on this replica, newest first (R17, R18)."""
+    return [name for name, _ in local_builds()]
 
 
 # ##############################################################################
@@ -424,6 +432,7 @@ def build(
         columns.index("vendor_id"),
         columns.index("benchmark_id"),
     )
+    written = set()
     for (vendor_id, benchmark_id), rows in groupby(
         selection.rows(table),
         key=lambda row: (row[vendor_index], row[benchmark_index]),
@@ -431,6 +440,18 @@ def build(
         doc = columnar(columns, rows)
         path = f"{table.name}/{vendor_id}/{benchmark_id}"
         files.append(_write(hash_dir, path, doc, mtime))
+        written.add((vendor_id, benchmark_id))
+    # R11: a benchmark without scores at a vendor gets empty arrays, as a file too,
+    # so every vendor and benchmark can be served from the files alone (e.g. by the
+    # static copy in S3 while the API is down)
+    benchmarks = sorted(
+        b for (b,) in selection.keys(Benchmark.__table__, ("benchmark_id",))
+    )
+    for vendor_id in vendors:
+        for benchmark_id in benchmarks:
+            if (vendor_id, benchmark_id) not in written:
+                path = f"{table.name}/{vendor_id}/{benchmark_id}"
+                files.append(_write(hash_dir, path, columnar(columns, []), mtime))
 
     files.sort(key=lambda f: f.path)
     manifest = {
@@ -469,7 +490,7 @@ def cleanup(
     lock: Optional[Callable[[str], AbstractContextManager[bool]]] = None,
 ) -> None:
     """Delete the local snapshots of hashes written more than `max_age` ago, except
-    `keep_hashes` (R20 step 3).
+    `keep_hashes` (R20 step 4).
 
     A hash's directory is deleted as a whole, decided by its manifest's age: deleting
     files one by one could keep a manifest whose files are already gone, which would

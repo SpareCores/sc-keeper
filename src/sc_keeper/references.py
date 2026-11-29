@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta, timezone
 from enum import Enum, StrEnum
 from time import time
 from typing import Dict, List, Optional
@@ -243,6 +244,37 @@ class PingResponse(BaseModel):
 
 
 PingResponse.model_config["json_schema_extra"] = {"examples": [{"status": "ok"}]}
+
+
+class SnapshotList(BaseModel):
+    """Database hashes with snapshots, newest first."""
+
+    hash: List[str] = Field(description="Database hash, for `/snapshot/{hash}/...`.")
+    created_at: List[str] = Field(
+        description=(
+            "When the hash's snapshots became available, as RFC 3339 in UTC, to "
+            "whole seconds."
+        )
+    )
+
+
+SnapshotList.model_config["json_schema_extra"] = {
+    "examples": [
+        {
+            "hash": [
+                "5e1ff3a3a6f14e8d0c9a7b2e4f6d8c0b1a3e5f7d",
+                "0b9c2d4e6f8a1c3e5b7d9f0a2c4e6b8d1f3a5c7e",
+            ],
+            # recent times, so the docs look current
+            "created_at": [
+                (datetime.now(timezone.utc) - timedelta(minutes=minutes)).strftime(
+                    "%Y-%m-%dT%H:%M:%SZ"
+                )
+                for minutes in (5, 35)
+            ],
+        }
+    ]
+}
 
 
 class SnapshotManifest(BaseModel):

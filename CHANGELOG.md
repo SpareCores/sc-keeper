@@ -18,6 +18,9 @@ New feature(s):
   `observed_at`, as gzipped columnar JSON. `/snapshot/{hash}` lists the files with
   checksums. Snapshots are built once per hash and shared between instances through S3
   (`SNAPSHOT_S3_URI`).
+- `/snapshots` (public, no API key) lists the database hashes with snapshots, newest
+  first, with the time each became available: pin the first one for a refresh of the
+  `/snapshot/{hash}/...` files, instead of `database_hash` from `/healthcheck`.
 - `/healthcheck` lists the database hashes with snapshots on the instance in
   `snapshot_hashes`, and returns the publication time of the database in
   `database_published_at`.
