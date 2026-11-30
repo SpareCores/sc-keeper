@@ -276,8 +276,8 @@ status = Annotated[
         title="Status",
         description=(
             "Filter for resources with any of the selected statuses. "
-            "Overrides only_active and only_orderable when set, "
-            "and also returns resources without a known price."
+            "Combined with only_active and only_orderable, so e.g. retired "
+            "resources are returned only if only_orderable is disabled."
         ),
         json_schema_extra={
             "category_id": CommonFilterCategory.BASIC,
