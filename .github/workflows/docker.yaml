@@ -61,6 +61,8 @@ jobs:
             SENTRY_RELEASE=${{ env.SENTRY_RELEASE }}
             KEEPER_VERSION=${{ env.KEEPER_VERSION }}
             INSPECTOR_RULES_REF=${{ inputs.crawler_ref || 'main' }}
+          secrets: |
+            github_token=${{ secrets.GITHUB_TOKEN }}
       - name: Create sc-infra deploy token
         id: app
         continue-on-error: true
