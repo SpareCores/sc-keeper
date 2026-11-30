@@ -78,8 +78,12 @@ response fields and data they depend on.
   `` `Server.retirement_date` ``.
 - Write in plain English, not in the order of field or parameter names: e.g. `the
   amount of free RAM`, not `the amount of RAM free`.
-- Say briefly what a `Fixes:` entry fixed: what was wrong or what works now, not only
-  the area (e.g. the `family` method fix above, not `Similar servers by family`).
+- Say briefly what a `Fixes:` entry fixed: describe the fix, not only the problem or the
+  area, and phrase it so the change reads as the fix: what works now, then the cause if
+  it helps. E.g. `` The values of the `gpu_model` filter no longer include TPU models,
+  as GPUs are now identified by the new `Server.accelerator_type` field ``, not
+  `` TPUs left out of the `gpu_model` filter values, as the TPU model name patterns no
+  longer matched ``, and not `Similar servers by family`.
 - End each entry with the PR number(s) when there is a PR, e.g. `(#123)` or
   `(#12, #15)`; no trailing period.
 

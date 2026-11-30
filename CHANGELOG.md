@@ -191,7 +191,8 @@ Improvements:
 
 Fixes:
 
-- `/table/server/meta` categories for the new server columns (#82)
+- The `/table/server/meta` endpoint returns the right categories for the new server
+  columns (`average_time_to_start`, `ecpus`, `scalability`, `hw_virt`) (#82)
 
 ## May 2026
 
@@ -244,7 +245,8 @@ Fixes:
 - Expired in-memory rate-limit keys cleaned up by a background thread (#65)
 - Error responses are not cached (#71)
 - Sorted `/server/{vendor}/{server}/benchmarks` results (#69)
-- `/table/server/meta` units for the new CPU cache columns (#67)
+- The `/table/server/meta` endpoint returns KiB as the unit of the new CPU cache columns
+  (L1d, L1i, L2, L3 and their totals), instead of byte (#67)
 
 ## February 2026
 
@@ -310,7 +312,8 @@ Fixes:
 - Correct price currency in conversions (#49)
 - Rate-limit middleware runs before the authentication guard, so 401 penalties apply
   (#49, #50)
-- Low-frequency and possibly incorrect GPU models left out
+- The values of the `gpu_model` filter no longer include low-frequency and possibly
+  incorrect GPU models (e.g. `5090`, `H20`, `VG1000`)
 
 ## October 2024
 
@@ -358,7 +361,9 @@ Fixes:
 - Many-to-many relationships do not duplicate rows
 - Consistent active price filtering across endpoints
 - Tiered price calculation applies only the delta of each tier (#42)
-- Outbound traffic prices by default (#43)
+- The `direction` parameter of the `/traffic_prices` endpoint defaults to outbound
+  traffic, so the search returns outbound prices unless another direction is requested
+  (#43)
 
 ## August 2024
 
@@ -398,10 +403,12 @@ Fixes:
 
 - Correct example JSON on `/benchmark_scores` (#22)
 - Correct server ID references in subqueries (#22)
-- Missing `SCore` values handled in calculations (#26, #27)
+- The `score` and `score_per_price` fields are empty (not calculated) when a server has
+  no `SCore` (the `stress_ng:cpu_all` benchmark score) or no price (#26, #27)
 - Price per score calculations avoid division by zero (#26)
 - Lowest prices do not raise `KeyValue` errors (#26)
-- Missing price information handled (#28)
+- Single server lookups return the server with an empty `score_per_price` field, instead
+  of an error, when the server has no price (#28)
 
 ## May 2024
 
@@ -461,8 +468,8 @@ Improvements:
 Fixes:
 
 - A new database session for each request instead of one cached session (#7)
-- Server search joins the vendor, datacenter, zone and server of server prices
-  explicitly, as the compound foreign keys overlap
+- Server search works with the overlapping compound foreign keys of server prices, as it
+  joins the vendor, datacenter, zone and server explicitly
 - Exchange rates refresh at most once an hour, instead of on every conversion after the
   first hour
 - Filter values coerced to booleans (#8)
