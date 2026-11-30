@@ -11,6 +11,7 @@ from sc_crawler.table_fields import (
     DatabaseHaStrategy,
     DatabaseSecurityFeature,
     DatabaseWireProtocol,
+    Status,
     StorageType,
     TrafficDirection,
 )
@@ -266,6 +267,28 @@ only_orderable = Annotated[
         title="Orderable only",
         description="Filter for orderable (active or planned for retirement) resources only.",
         json_schema_extra={"category_id": CommonFilterCategory.BASIC},
+    ),
+]
+
+status = Annotated[
+    Optional[List[Status]],
+    Query(
+        title="Status",
+        description=(
+            "Filter for resources with any of the selected statuses. "
+            "Combined with only_active and only_orderable, so e.g. retired "
+            "resources are returned only if only_orderable is disabled."
+        ),
+        json_schema_extra={
+            "category_id": CommonFilterCategory.BASIC,
+            # lifecycle order for the UI (ARCHIVED records are never returned)
+            "enum": [
+                Status.ACTIVE.value,
+                Status.PLANNED_FOR_RETIREMENT.value,
+                Status.RETIRED.value,
+                Status.INACTIVE.value,
+            ],
+        },
     ),
 ]
 

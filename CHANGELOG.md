@@ -26,6 +26,10 @@ New feature(s):
   `database_published_at`.
 - Add `/ping`, a liveness check that answers as long as the process does, without the
   database or the thread pool shared by the other endpoints (unlike `/healthcheck`).
+- `status` filter of `/servers` and `/databases` returns records with any of the
+  selected statuses (`active`, `planned-for-retirement`, `retired`, `inactive`),
+  combined with `only_active` and `only_orderable` (disable the latter for
+  non-orderable statuses)
 
 Fix(es):
 

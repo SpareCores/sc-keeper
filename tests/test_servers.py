@@ -848,6 +848,32 @@ class TestEdgeCases:
         assert active_count < orderable_count
         assert orderable_count > 0
 
+    @pytest.mark.parametrize(
+        "statuses",
+        [["retired"], ["inactive", "retired"], ["active", "planned-for-retirement"]],
+    )
+    def test_status_filter(self, statuses):
+        data, _ = get_servers(
+            status=statuses, only_orderable=False, order_by="vcpus", limit=-1
+        )
+        assert data
+        assert {server["status"] for server in data} == set(statuses)
+
+    def test_status_combined_with_only_orderable(self):
+        """Contradicting filters return no rows instead of overriding each other."""
+        data, _ = get_servers(status=["retired"], order_by="vcpus", limit=-1)
+        assert data == []
+
+    def test_status_rejects_unknown_value(self):
+        resp = client.get("/servers", params={"status": ["foo"]})
+        assert resp.status_code == 422
+
+    def test_status_never_returns_archived(self):
+        data, _ = get_servers(
+            status=["archived"], only_orderable=False, order_by="vcpus", limit=-1
+        )
+        assert data == []
+
     def test_extras_filter_out_vendors_without_pricing(self):
         """Vendors with no matching traffic/storage pricing should be excluded from results
         when the corresponding extra param is requested — INNER JOIN is intentional."""
