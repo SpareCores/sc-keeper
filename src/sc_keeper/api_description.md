@@ -81,9 +81,11 @@ to a database hash, with tables that reference a vendor split by vendor, e.g.
 USD. The responses are columnar JSON (one array per column, with one element per
 row), sent gzipped: send `Accept-Encoding: gzip` (curl: `--compressed`).
 `/snapshot/{hash}` lists every file of a hash with a checksum, so you can skip
-files that didn't change since your last refresh.
+files that didn't change since your last refresh. `/snapshots` (public) lists the
+database hashes with snapshots, newest first.
 
-1. Take `database_hash` from `/healthcheck`, and fetch every snapshot with it.
+1. Take the first (newest) hash from `/snapshots`, and fetch every snapshot with
+   it.
 2. On a 503 of type `/problems/snapshot-preparing`, the instance is still
    downloading or building that hash: retry the same request after the
    `Retry-After` header's seconds, for about a minute at most, then continue

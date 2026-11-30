@@ -355,6 +355,7 @@ app.add_middleware(DataVersionMiddleware)
 app.include_router(routers.administrative.router, tags=["Administrative Endpoints"])
 app.include_router(routers.tables.router, prefix="/table", tags=["Table Dumps"])
 app.include_router(routers.table_metadata.router)
+app.include_router(routers.snapshot.listing_router, tags=["Table Snapshots"])
 app.include_router(
     routers.snapshot.router, prefix="/snapshot", tags=["Table Snapshots"]
 )
