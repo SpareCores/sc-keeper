@@ -90,9 +90,9 @@ Improvements:
 
 Fixes:
 
-- TPUs left out of the `gpu_model` filter values, based on the new
-  `Server.accelerator_type`, as the TPU model name patterns no longer matched the
-  normalized model names (e.g. `v5e`) (#104)
+- The values of the `gpu_model` filter no longer include TPU models (e.g. `v5e`), as
+  GPUs are now identified by the new `Server.accelerator_type` field instead of model
+  name patterns (#104)
 - Correct `X-Total-Count` header for `/servers` with a non-default
   `best_price_allocation` and no filter for orderable servers (#101)
 - CORS headers in early 401 and 429 responses, so browsers can read them (#102)
