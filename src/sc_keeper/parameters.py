@@ -281,7 +281,13 @@ status = Annotated[
         ),
         json_schema_extra={
             "category_id": CommonFilterCategory.BASIC,
-            "enum": [s.value for s in Status if s != Status.ARCHIVED],
+            # lifecycle order for the UI (ARCHIVED records are never returned)
+            "enum": [
+                Status.ACTIVE.value,
+                Status.PLANNED_FOR_RETIREMENT.value,
+                Status.RETIRED.value,
+                Status.INACTIVE.value,
+            ],
         },
     ),
 ]

@@ -24,7 +24,7 @@ New feature(s):
 - Add `/ping`, a liveness check that answers as long as the process does, without the
   database or the thread pool shared by the other endpoints (unlike `/healthcheck`).
 - `status` filter of `/servers` returns servers with any of the selected statuses
-  (`active`, `inactive`, `planned-for-retirement`, `retired`), combined with
+  (`active`, `planned-for-retirement`, `retired`, `inactive`), combined with
   `only_active` and `only_orderable` (disable the latter for non-orderable statuses)
 
 Fix(es):
