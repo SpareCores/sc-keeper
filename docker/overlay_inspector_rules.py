@@ -7,6 +7,7 @@ at that revision matches the installed version. Compatibility of the
 GitHub rules with the PyPI release is tested in the sc-crawler CI.
 
 Never fails: falls back to the installed rules on any error.
+Authenticates GitHub API calls with the `github_token` BuildKit secret if mounted.
 Records the source of the rules for /healthcheck in `inspector_rules_source.txt`
 inside the installed sc_keeper package.
 
@@ -23,12 +24,28 @@ from pathlib import Path
 
 REPO = "SpareCores/sc-crawler"
 TIMEOUT = 10
+TOKEN_FILE = "/run/secrets/github_token"
+
+
+def github_token() -> str | None:
+    """Read the optional GitHub token mounted as a BuildKit secret.
+
+    Unauthenticated GitHub API calls are limited to 60/hour per IP, which shared
+    CI runners easily hit.
+    """
+    path = Path(TOKEN_FILE)
+    if not path.exists():
+        return None
+    return path.read_text().strip() or None
 
 
 def fetch(url: str, accept: str | None = None) -> str:
     request = urllib.request.Request(url)
     if accept:
         request.add_header("Accept", accept)
+    token = github_token()
+    if token and url.startswith("https://api.github.com/"):
+        request.add_header("Authorization", f"Bearer {token}")
     with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
         return response.read().decode()
 
