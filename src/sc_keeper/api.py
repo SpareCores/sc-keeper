@@ -427,6 +427,7 @@ def search_servers(
     network_speed_max_min: options.network_speed_max_min = None,
     only_active: options.only_active = None,
     only_orderable: options.only_orderable = True,
+    status: options.status = None,
     vendor: options.vendor = None,
     compliance_framework: options.compliance_framework = None,
     regions: options.regions = None,
@@ -483,8 +484,9 @@ def search_servers(
     Key filters: `vcpus_min` (1 by default), `memory_min`, `architecture`,
     `gpu_min` and other accelerator filters, `vendor`, `regions`,
     `vendor_regions`, `countries`, `compliance_framework`, and `price_max`.
-    Only orderable servers are returned by default (`only_orderable`). To filter
-    or sort by a specific benchmark, set `benchmark_id` (and optionally
+    Only orderable servers are returned by default (`only_orderable`); use
+    `status` to select any statuses instead. To filter or sort by a specific
+    benchmark, set `benchmark_id` (and optionally
     `benchmark_config`, see `/benchmark_configs`) together with
     `benchmark_score_min` or `order_by=selected_benchmark_score`.
 
@@ -804,6 +806,11 @@ def search_servers(
         )
 
     conditions.add(not_archived(Server.status))
+    if status:
+        # explicit statuses override the only_* flags, and include unpriced
+        # servers, as most inactive and retired servers have no active prices
+        only_active = only_orderable = None
+        conditions.add(Server.status.in_(status))
     server_status = status_filter(Server.status, only_active, only_orderable)
     if server_status is not None:
         conditions.add(server_status)
