@@ -788,6 +788,21 @@ class TestLiveFiltering:
             baseline.headers["x-total-count"]
         )
 
+    @pytest.mark.parametrize(
+        "statuses", [["retired"], ["inactive", "retired"], ["active"]]
+    )
+    def test_status_filter(self, statuses):
+        data, _ = get_live_databases(
+            status=statuses, only_orderable=False, order_by="vcpus", limit=-1
+        )
+        assert data
+        assert {r["status"] for r in data} == set(statuses)
+
+    def test_status_combined_with_only_orderable(self):
+        """Contradicting filters return no rows instead of overriding each other."""
+        data, _ = get_live_databases(status=["retired"], order_by="vcpus", limit=-1)
+        assert data == []
+
 
 class TestLiveCurrency:
     def test_eur_currency(self):

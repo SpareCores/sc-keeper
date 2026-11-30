@@ -1201,6 +1201,7 @@ def search_databases(
     sla_min: options.database_sla_min = None,
     only_active: options.only_active = None,
     only_orderable: options.only_orderable = True,
+    status: options.status = None,
     vendor: options.vendor = None,
     regions: options.regions = None,
     vendor_regions: options.vendor_regions = None,
@@ -1229,8 +1230,9 @@ def search_databases(
     Key filters: `partial_name_or_id`, `engine_version`, `vcpus_min` (1 by
     default), `memory_min`, `ha`, the backup, monitoring and security feature
     filters, `vendor`, `regions`, `vendor_regions` and `countries`. Only
-    orderable databases are returned by default (`only_orderable`). To filter or
-    sort by a specific benchmark, set `benchmark_id` (and optionally
+    orderable databases are returned by default (`only_orderable`); set it to
+    false to filter for other statuses via `status`. To filter or sort by a
+    specific benchmark, set `benchmark_id` (and optionally
     `benchmark_config`, see `/benchmark_configs`).
 
     Results are ordered by `min_price` ascending by default, and 25 results are
@@ -1408,6 +1410,8 @@ def search_databases(
         )
 
     conditions.add(not_archived(Database.status))
+    if status:
+        conditions.add(Database.status.in_(status))
     database_status = status_filter(Database.status, only_active, only_orderable)
     if database_status is not None:
         conditions.add(database_status)
