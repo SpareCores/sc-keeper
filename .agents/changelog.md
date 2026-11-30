@@ -78,6 +78,8 @@ response fields and data they depend on.
   `` `Server.retirement_date` ``.
 - Write in plain English, not in the order of field or parameter names: e.g. `the
   amount of free RAM`, not `the amount of RAM free`.
+- Say briefly what a `Fixes:` entry fixed: what was wrong or what works now, not only
+  the area (e.g. the `family` method fix above, not `Similar servers by family`).
 - End each entry with the PR number(s) when there is a PR, e.g. `(#123)` or
   `(#12, #15)`; no trailing period.
 

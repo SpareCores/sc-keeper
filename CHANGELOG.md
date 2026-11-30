@@ -308,7 +308,8 @@ Fixes:
 - 401 penalties applied by the rate-limit middleware (#49, #50)
 - HTTP 400 for invalid currency codes (#49)
 - Correct price currency in conversions (#49)
-- Middleware order for authentication and rate limiting (#49, #50)
+- Rate-limit middleware runs before the authentication guard, so 401 penalties apply
+  (#49, #50)
 - Low-frequency and possibly incorrect GPU models left out
 
 ## October 2024
@@ -333,7 +334,7 @@ Improvements:
 Fixes:
 
 - Servers without a price treated as inactive (#47)
-- Descending order on computed columns
+- Descending order by `score_per_price` applied in `/server_prices` (it was ignored)
 - Servers without values hidden when filtering by related columns (#47)
 - Green energy definition in sync with the crawler
 
@@ -459,9 +460,11 @@ Improvements:
 
 Fixes:
 
-- Database session caching issues (#7)
-- Joins on overlapping compound foreign keys
-- Last updated date tracking
+- A new database session for each request instead of one cached session (#7)
+- Server search joins the vendor, datacenter, zone and server of server prices
+  explicitly, as the compound foreign keys overlap
+- Exchange rates refresh at most once an hour, instead of on every conversion after the
+  first hour
 - Filter values coerced to booleans (#8)
 - Status filter applied (#8)
 
