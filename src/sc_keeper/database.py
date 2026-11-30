@@ -1,4 +1,6 @@
+import atexit
 import logging
+import signal
 from collections import deque
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -11,7 +13,6 @@ from threading import Event, Lock, Thread
 from time import sleep, time
 from typing import Optional
 
-import safe_exit
 from sc_data import db
 from sqlalchemy.engine import Engine
 from sqlalchemy.pool import NullPool
@@ -73,6 +74,8 @@ class Database(Thread):
 
     def __init__(self, *args, **kwargs):
         self.tmpfiles = deque()
+        self.building: Optional[str] = None
+        """The SQLite file being copied and extended, not yet in `tmpfiles`."""
         self.lock = Lock()
         self.updated = Event()
         self.last_updated = None
@@ -96,12 +99,16 @@ class Database(Thread):
         return self.updated.is_set()
 
     def cleanup(self, keep=0):
-        """Delete all SQLite files except for the number specified to keep."""
+        """Delete all SQLite files except for the number specified to keep.
+
+        With `keep=0` (shutdown), also delete the file being built, if any."""
         with self.lock:
             while len(self.tmpfiles) > keep:
                 tmpfile = self.tmpfiles.popleft()
                 logger.debug(f"Deleting {tmpfile}")
-                unlink(tmpfile)
+                _unlink(tmpfile)
+            if keep == 0 and self.building:
+                _unlink(self.building)
             if len(self.tmpfiles) == 0:
                 self.updated.clear()
 
@@ -178,6 +185,7 @@ class Database(Thread):
             )
             # delete=False due to Windows support
             tmpfile = NamedTemporaryFile(delete=False).name
+            self.building = tmpfile
             try:
                 new_hash = self._copy(tmpfile)
                 engine, published_at = self._load(tmpfile)
@@ -194,6 +202,8 @@ class Database(Thread):
                 # cleanup(), pushing out the previous file that requests may still use
                 _unlink(tmpfile)
                 raise
+            finally:
+                self.building = None
             with self.lock:
                 self.tmpfiles.append(tmpfile)
                 self.version = DataVersion(
@@ -225,9 +235,36 @@ class Database(Thread):
 
 
 session = Database()
+# Delete the SQLite copies on a normal interpreter exit: pytest, scripts, and uvicorn
+# after a forced shutdown (double Ctrl+C), which skips the lifespan cleanup in api.py.
+# No signal handlers of our own: they would replace uvicorn's graceful shutdown.
+atexit.register(session.cleanup)
 session.start()
-safe_exit.register(session.cleanup)
-session.updated.wait()
+
+
+def _wait_for_first_load() -> None:
+    """Wait for the first database build, letting Ctrl+C stop it right away.
+
+    uvicorn imports the app after installing its own SIGINT handler, which only sets a
+    flag, so Ctrl+C would otherwise wait for the build to finish (~20 sec). Python's
+    default handler raises KeyboardInterrupt instead; uvicorn's is restored after."""
+    try:
+        previous = signal.signal(signal.SIGINT, signal.default_int_handler)
+    except ValueError:  # not in the main thread, where handlers can't be set
+        session.updated.wait()
+        return
+    try:
+        session.updated.wait()
+    except KeyboardInterrupt:
+        # clean up now, not at exit: uvicorn's SIGTERM handler still only sets a flag,
+        # so the SIGTERM uvicorn --reload sends right after can't kill us before this
+        session.cleanup()
+        raise
+    finally:
+        signal.signal(signal.SIGINT, previous)
+
+
+_wait_for_first_load()
 
 
 # the database version a request started on, set by DataVersionMiddleware
