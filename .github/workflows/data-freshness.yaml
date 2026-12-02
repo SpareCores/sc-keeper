@@ -6,6 +6,11 @@ on:
 
 permissions: {}
 
+defaults:
+  run:
+    # unlike the implicit default (bash -e), this also sets pipefail
+    shell: bash
+
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -16,11 +21,10 @@ jobs:
           URL: https://keeper.sparecores.net/healthcheck
           MAX_AGE_HOURS: 6
         run: |
-          published_at=$(curl -sSf --retry 3 --max-time 30 "$URL" | jq -r .database_published_at)
-          if [ "$published_at" = "null" ]; then
-            echo "::error::database_published_at is missing from $URL"
+          published_at=$(curl -sSf --retry 3 --max-time 30 "$URL" | jq -er .database_published_at) || {
+            echo "::error::Failed to get database_published_at from $URL"
             exit 1
-          fi
+          }
           age=$(( $(date +%s) - $(date -d "$published_at" +%s) ))
           echo "Database published at $published_at, $((age / 60)) minutes ago"
           if [ "$age" -ge $((MAX_AGE_HOURS * 3600)) ]; then
@@ -34,6 +38,6 @@ jobs:
           SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
         run: |
           GHARUNURL=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
-          curl -X POST -H 'Content-type: application/json' \
+          curl -sSf --retry 3 -X POST -H 'Content-type: application/json' \
             --data "{\"username\": \"Scompanion\", \"icon_emoji\": \":argh:\", \"text\": \"<!channel> The prod keeper's database is stale or the healthcheck failed, please <$GHARUNURL|investigate>.\"}" \
             $SLACK_WEBHOOK
