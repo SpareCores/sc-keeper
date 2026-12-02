@@ -1,0 +1,39 @@
+name: Data freshness
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check the age of the prod database
+        env:
+          URL: https://keeper.sparecores.net/healthcheck
+          MAX_AGE_HOURS: 6
+        run: |
+          published_at=$(curl -sSf --retry 3 --max-time 30 "$URL" | jq -r .database_published_at)
+          if [ "$published_at" = "null" ]; then
+            echo "::error::database_published_at is missing from $URL"
+            exit 1
+          fi
+          age=$(( $(date +%s) - $(date -d "$published_at" +%s) ))
+          echo "Database published at $published_at, $((age / 60)) minutes ago"
+          if [ "$age" -ge $((MAX_AGE_HOURS * 3600)) ]; then
+            echo "::error::Prod database is older than $MAX_AGE_HOURS hours"
+            exit 1
+          fi
+
+      - name: Notify on Slack
+        if: failure()
+        env:
+          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
+        run: |
+          GHARUNURL=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
+          curl -X POST -H 'Content-type: application/json' \
+            --data "{\"username\": \"Scompanion\", \"icon_emoji\": \":argh:\", \"text\": \"<!channel> The prod keeper's database is stale or the healthcheck failed, please <$GHARUNURL|investigate>.\"}" \
+            $SLACK_WEBHOOK
