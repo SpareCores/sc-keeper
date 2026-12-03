@@ -47,7 +47,7 @@ from .data_version import (
     DATA_PUBLISHED_AT_HEADER,
     DataVersionMiddleware,
 )
-from .database import get_db
+from .database import get_db, session
 from .helpers import (
     _MONTHLY_PRICE_NDIGITS,
     _PRICE_NDIGITS,
@@ -104,9 +104,9 @@ if environ.get("SENTRY_DSN"):
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # startup
-
-    # shutdown
     yield
+    # shutdown: not left to atexit, which a SIGTERM skips
+    session.cleanup()
 
 
 # ##############################################################################
@@ -355,6 +355,7 @@ app.add_middleware(DataVersionMiddleware)
 app.include_router(routers.administrative.router, tags=["Administrative Endpoints"])
 app.include_router(routers.tables.router, prefix="/table", tags=["Table Dumps"])
 app.include_router(routers.table_metadata.router)
+app.include_router(routers.snapshot.listing_router, tags=["Table Snapshots"])
 app.include_router(
     routers.snapshot.router, prefix="/snapshot", tags=["Table Snapshots"]
 )
@@ -427,6 +428,7 @@ def search_servers(
     network_speed_max_min: options.network_speed_max_min = None,
     only_active: options.only_active = None,
     only_orderable: options.only_orderable = True,
+    status: options.status = None,
     vendor: options.vendor = None,
     compliance_framework: options.compliance_framework = None,
     regions: options.regions = None,
@@ -483,8 +485,9 @@ def search_servers(
     Key filters: `vcpus_min` (1 by default), `memory_min`, `architecture`,
     `gpu_min` and other accelerator filters, `vendor`, `regions`,
     `vendor_regions`, `countries`, `compliance_framework`, and `price_max`.
-    Only orderable servers are returned by default (`only_orderable`). To filter
-    or sort by a specific benchmark, set `benchmark_id` (and optionally
+    Only orderable servers are returned by default (`only_orderable`); set it to
+    false to filter for other statuses via `status`. To filter or sort by a
+    specific benchmark, set `benchmark_id` (and optionally
     `benchmark_config`, see `/benchmark_configs`) together with
     `benchmark_score_min` or `order_by=selected_benchmark_score`.
 
@@ -804,6 +807,8 @@ def search_servers(
         )
 
     conditions.add(not_archived(Server.status))
+    if status:
+        conditions.add(Server.status.in_(status))
     server_status = status_filter(Server.status, only_active, only_orderable)
     if server_status is not None:
         conditions.add(server_status)
@@ -1197,6 +1202,7 @@ def search_databases(
     sla_min: options.database_sla_min = None,
     only_active: options.only_active = None,
     only_orderable: options.only_orderable = True,
+    status: options.status = None,
     vendor: options.vendor = None,
     regions: options.regions = None,
     vendor_regions: options.vendor_regions = None,
@@ -1225,8 +1231,9 @@ def search_databases(
     Key filters: `partial_name_or_id`, `engine_version`, `vcpus_min` (1 by
     default), `memory_min`, `ha`, the backup, monitoring and security feature
     filters, `vendor`, `regions`, `vendor_regions` and `countries`. Only
-    orderable databases are returned by default (`only_orderable`). To filter or
-    sort by a specific benchmark, set `benchmark_id` (and optionally
+    orderable databases are returned by default (`only_orderable`); set it to
+    false to filter for other statuses via `status`. To filter or sort by a
+    specific benchmark, set `benchmark_id` (and optionally
     `benchmark_config`, see `/benchmark_configs`).
 
     Results are ordered by `min_price` ascending by default, and 25 results are
@@ -1404,6 +1411,8 @@ def search_databases(
         )
 
     conditions.add(not_archived(Database.status))
+    if status:
+        conditions.add(Database.status.in_(status))
     database_status = status_filter(Database.status, only_active, only_orderable)
     if database_status is not None:
         conditions.add(database_status)

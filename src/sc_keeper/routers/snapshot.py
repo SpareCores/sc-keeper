@@ -27,12 +27,13 @@ from ..data_version import (
     format_published_at,
 )
 from ..database import request_version, session
-from ..references import SnapshotManifest
+from ..references import SnapshotList, SnapshotManifest
 
 router = APIRouter()
+# /snapshots, outside the /snapshot prefix of `router`
+listing_router = APIRouter()
 
-# R16: immutable for a hash
-CACHE_CONTROL = "private, max-age=86400, immutable"
+CACHE_CONTROL = snapshots.CACHE_CONTROL
 # R17: problem types
 NOT_FOUND = "/problems/not-found"
 NOT_AVAILABLE = "/problems/snapshot-not-available"
@@ -283,7 +284,7 @@ def _serve(
 _CONSISTENCY = """Snapshots let you read several tables from the same version of the database:
 every file of one `{hash}` comes from the same database, so references between them
 always resolve, e.g. every price's server is in the `server` snapshot of that hash.
-Pin `database_hash` from `/healthcheck` at the start of a refresh, and fetch every file
+Pin the newest hash from `/snapshots` at the start of a refresh, and fetch every file
 with it. `/snapshot/{hash}` lists the files with checksums, so you can skip the ones
 that didn't change since your last refresh."""
 
@@ -326,6 +327,29 @@ def _description(intro: str, prices: bool = False) -> str:
 
 # ##############################################################################
 # Routes
+
+
+# R24
+@listing_router.get(
+    "/snapshots",
+    response_model=SnapshotList,
+    summary="List snapshots",
+    description=(
+        "Database hashes with snapshots, newest first, as columnar JSON: the hash "
+        "(`hash`) and when its snapshots became available (`created_at`). Pin the "
+        "first one at the start of a refresh, and fetch every `/snapshot/{hash}/...` "
+        "file with it. Older hashes stay listed until they expire, at least a day "
+        "after they were created, so one may be gone already: its files then return "
+        "a `404` of type `/problems/snapshot-not-available`, naming the `current` "
+        "hash. Public, no API key needed, and cached for a minute."
+    ),
+)
+def snapshot_list() -> Response:
+    """List the database hashes with snapshots, newest first."""
+    return JSONResponse(
+        snapshot_storage.listing(),
+        headers={"Cache-Control": snapshot_storage.LISTING_CACHE_CONTROL},
+    )
 
 
 @router.get(

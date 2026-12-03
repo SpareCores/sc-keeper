@@ -10,8 +10,10 @@ RUN pip install --no-cache-dir .[apm,security,s3]
 # use the inspector rules from the sc-crawler GitHub repo (branch or commit) when
 # compatible with the installed sc-crawler version (set to empty to disable);
 # note that this layer must not be cached when using a branch name
+# the optional github_token secret avoids GitHub's unauthenticated API rate limit
 ARG INSPECTOR_RULES_REF=main
-RUN python docker/overlay_inspector_rules.py "$INSPECTOR_RULES_REF"
+RUN --mount=type=secret,id=github_token \
+    python docker/overlay_inspector_rules.py "$INSPECTOR_RULES_REF"
 
 ARG SENTRY_RELEASE
 ENV SENTRY_RELEASE=$SENTRY_RELEASE

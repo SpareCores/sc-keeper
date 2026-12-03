@@ -66,6 +66,15 @@ def test_routes(hash_dir, manifest):
     assert any(p.startswith("benchmark_score/") for p in paths)
 
 
+def test_score_file_for_every_vendor_and_benchmark(hash_dir, manifest):
+    """R11: a benchmark without scores at a vendor gets empty arrays, as a file."""
+    paths = set(manifest["path"])
+    benchmarks = _read(hash_dir, "benchmark")["benchmark_id"]
+    for vendor_id in _vendor_ids(hash_dir):
+        for benchmark_id in benchmarks:
+            assert f"benchmark_score/{vendor_id}/{benchmark_id}" in paths
+
+
 def _vendor_ids(hash_dir) -> set[str]:
     return set(_read(hash_dir, "vendor")["vendor_id"])
 
@@ -207,7 +216,7 @@ def _age(path: Path, seconds: float) -> None:
 
 
 def test_cleanup(tmp_path):
-    """R20 step 3: delete old hashes as a whole, except the hash being loaded."""
+    """R20 step 4: delete old hashes as a whole, except the hash being loaded."""
     old = _hash_dir(tmp_path, "a" * 40, age=3600, manifest_age=3600)
     # the manifest is written last: files can be older than their manifest
     recent = _hash_dir(tmp_path, "b" * 40, age=3600, manifest_age=10)

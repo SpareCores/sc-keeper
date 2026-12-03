@@ -8,9 +8,16 @@ New features:
   gzipped columnar JSON. `/snapshot/{hash}` lists the files with checksums. Snapshots
   are built once per hash and shared between instances through S3 (`SNAPSHOT_S3_URI`)
   (#111)
+- `/snapshots` list of the database hashes with snapshots (no API key required), newest
+  first, with the time each became available: pin the first one to refresh the
+  `/snapshot/{hash}/...` files, instead of `database_hash` from `/healthcheck` (#127)
 - `/ping` liveness check that answers as long as the process does, without the database
   or the thread pool shared by the other endpoints (unlike `/healthcheck`) (#111)
 - `/table/currency` table dump of the `Currency` table (#117)
+- `status` filter on `/servers` and `/databases` for records with any of the selected
+  statuses (`active`, `planned-for-retirement`, `retired`, `inactive`), combined with
+  `only_active` and `only_orderable` (disable `only_orderable` for statuses that are not
+  orderable) (#129)
 
 Improvements:
 

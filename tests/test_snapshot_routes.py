@@ -200,6 +200,18 @@ def test_current_hash_is_rebuilt_on_request(client, db_hash, tmp_path, monkeypat
     assert built == [db_hash]
 
 
+def test_snapshots_list(client, db_hash):
+    """R24: /snapshots is public, briefly cached, and lists the hashes newest first."""
+    response = client.get("/snapshots")
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "public, max-age=60"
+    listing = response.json()
+    assert list(listing) == ["hash", "created_at"]
+    assert db_hash in listing["hash"]
+    assert len(listing["hash"]) == len(listing["created_at"])
+    assert listing["created_at"] == sorted(listing["created_at"], reverse=True)
+
+
 def test_healthcheck_lists_local_hashes(client, db_hash):
     """R18: /healthcheck lists the hashes this replica has locally."""
     assert db_hash in client.get("/healthcheck").json()["snapshot_hashes"]
