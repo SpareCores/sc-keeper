@@ -43,7 +43,8 @@ jobs:
           SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
           SENTRY_URL: ${{ secrets.SENTRY_URL }}
         run: |
-          curl -sL https://sentry.io/get-cli/ | bash
+          # pinned until we migrate: v4 replaces sentry-cli with the new sentry command
+          curl -sL https://sentry.io/get-cli/ | SENTRY_CLI_VERSION=3.8.2 bash
           SENTRY_RELEASE=`sentry-cli releases propose-version`
           sentry-cli releases new "$SENTRY_RELEASE"
           sentry-cli releases set-commits "$SENTRY_RELEASE" --auto
