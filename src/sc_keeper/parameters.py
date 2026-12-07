@@ -4,6 +4,7 @@ from fastapi import Depends, Path, Query
 from sc_crawler.table_fields import (
     AcceleratorType,
     Allocation,
+    Category,
     CpuAllocation,
     CpuArchitecture,
     DatabaseEngine,
@@ -149,6 +150,22 @@ cpu_flags = Annotated[
         json_schema_extra={
             "category_id": CommonFilterCategory.PROCESSOR,
             "enum": [e.value for e in CpuFlags],
+        },
+    ),
+]
+
+server_categories = Annotated[
+    Optional[List[Category]],
+    Query(
+        title="Server categories",
+        description=(
+            "Filter for servers in any of the selected categories, as listed in "
+            "the categories field of the server descriptions. Servers without a "
+            "description never match."
+        ),
+        json_schema_extra={
+            "category_id": CommonFilterCategory.BASIC,
+            "enum": [e.value for e in Category],
         },
     ),
 ]
