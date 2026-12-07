@@ -42,9 +42,9 @@ def _get_category(server_column_name: str) -> str:
         return "memory"
     if server_column_name.startswith("accelerator"):
         return "gpu"
-    if (
-        server_column_name.startswith("storage")
-        or server_column_name == "compatible_storage_ids"
+    if server_column_name.startswith("storage") or server_column_name in (
+        "compatible_storage_ids",
+        "bootable_storage_ids",
     ):
         return "storage"
     if (

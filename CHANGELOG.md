@@ -1,3 +1,10 @@
+## December 2026
+
+Improvements:
+
+- `Server.bootable_storage_ids`: the storages that can be the boot (OS) disk of the
+  server, in the server responses and `/table/server/meta` (`sparecores-crawler` 0.13.1)
+
 ## November 2026
 
 New features:
