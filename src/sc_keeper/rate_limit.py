@@ -319,11 +319,49 @@ class RedisRateLimiter(RateLimiter):
             self._fallback_limiter.record(key, credit_cost, **kwargs)
 
 
+def _rate_limit_headers(
+    credits_per_minute: int,
+    credit_cost: int,
+    remaining_credits: Optional[int],
+    window_seconds: int,
+) -> dict[str, str]:
+    """Rate limit headers, as `X-RateLimit-*` and as the `RateLimit-Policy` and
+    `RateLimit` fields of draft-ietf-httpapi-ratelimit-headers (-12).
+
+    A quota unit of the draft is one credit. `qu` is left out, as credits are not a
+    registered quota unit. There is no reset time, as credits are freed gradually
+    by the sliding window.
+
+    Args:
+        credits_per_minute: The credits per minute limit
+        credit_cost: The credit cost of the request
+        remaining_credits: Remaining credits, or None if not known
+        window_seconds: The sliding window's length (in seconds)
+
+    Example:
+        >>> _rate_limit_headers(300, 3, 243, 60)  # doctest: +NORMALIZE_WHITESPACE
+        {'X-RateLimit-Limit': '300', 'X-RateLimit-Cost': '3',
+         'X-RateLimit-Window': '60', 'RateLimit-Policy': '"default";q=300;w=60',
+         'X-RateLimit-Remaining': '243', 'RateLimit': '"default";a=243;c=3'}
+    """
+    headers = {
+        "X-RateLimit-Limit": str(credits_per_minute),
+        "X-RateLimit-Cost": str(credit_cost),
+        "X-RateLimit-Window": str(window_seconds),
+        "RateLimit-Policy": f'"default";q={credits_per_minute};w={window_seconds}',
+    }
+    if remaining_credits is not None:
+        headers["X-RateLimit-Remaining"] = str(remaining_credits)
+        headers["RateLimit"] = f'"default";a={remaining_credits};c={credit_cost}'
+    return headers
+
+
 def _get_rate_limit_response_data(
     credits_per_minute: int,
     credit_cost: int,
     remaining_credits: Optional[int],
     retry_after: Optional[int],
+    window_seconds: int,
 ) -> dict:
     """Get rate limit response data (status, headers, content) for reuse.
 
@@ -333,13 +371,11 @@ def _get_rate_limit_response_data(
         remaining_credits: Remaining credits, or None if not known
         retry_after: Seconds to wait before retrying, or None if retrying
             will never succeed (credit_cost > credits_per_minute).
+        window_seconds: The sliding window's length (in seconds)
     """
-    headers = {
-        "X-RateLimit-Limit": str(credits_per_minute),
-        "X-RateLimit-Cost": str(credit_cost),
-    }
-    if remaining_credits is not None:
-        headers["X-RateLimit-Remaining"] = str(remaining_credits)
+    headers = _rate_limit_headers(
+        credits_per_minute, credit_cost, remaining_credits, window_seconds
+    )
     if retry_after is None:
         content = (
             f"Rate limit exceeded: request cost ({credit_cost} credits) is higher "
@@ -421,7 +457,11 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         if not allowed:
             request.state.rate_limit["retry_after"] = retry_after
             data = _get_rate_limit_response_data(
-                credits_per_minute, credit_cost, remaining_credits, retry_after
+                credits_per_minute,
+                credit_cost,
+                remaining_credits,
+                retry_after,
+                self.default_limiter.window_seconds,
             )
             response = Response(
                 content=data["content"],
@@ -451,9 +491,14 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             request.state.rate_limit["credit_cost"] = credit_cost
             request.state.rate_limit["remaining_credits"] = remaining_credits
 
-        response.headers["X-RateLimit-Limit"] = str(credits_per_minute)
-        response.headers["X-RateLimit-Cost"] = str(credit_cost)
-        response.headers["X-RateLimit-Remaining"] = str(remaining_credits)
+        response.headers.update(
+            _rate_limit_headers(
+                credits_per_minute,
+                credit_cost,
+                remaining_credits,
+                self.default_limiter.window_seconds,
+            )
+        )
         return response
 
 

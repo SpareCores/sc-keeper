@@ -23,6 +23,10 @@ Improvements:
 
 - `Server.bootable_storage_ids`: the storages that can be the boot (OS) disk of the
   server, in the server responses and `/table/server/meta` (`sparecores-crawler` 0.13.1)
+- `X-RateLimit-Window` header with the length of the rate limit's sliding window in
+  seconds, and the same limits as `RateLimit-Policy` and `RateLimit` headers following
+  the IETF draft (e.g. `"default";q=300;w=60` and `"default";a=243;c=3`, one quota
+  unit being one credit), all exposed to browsers via CORS
 
 ## November 2026
 

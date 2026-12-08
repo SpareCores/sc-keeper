@@ -107,12 +107,21 @@ Credit-based rate limiting with a 1-minute sliding window:
 - Cost per request: 1 credit (standard) with some exceptions for heavier
   queries, e.g. `/servers` (3 credits) or `/server_prices` (5 credits)
 - Tracking: per authenticated user or IP address
-- Headers: `X-RateLimit-Limit`, `X-RateLimit-Cost`, `X-RateLimit-Remaining`
+- Headers: `X-RateLimit-Limit` (credits per window), `X-RateLimit-Window`
+  (the window's length in seconds), `X-RateLimit-Cost` (credits charged for
+  the request) and `X-RateLimit-Remaining` (credits left in the window)
+- The same in the format of the IETF draft
+  [RateLimit header fields for HTTP](https://datatracker.ietf.org/doc/draft-ietf-httpapi-ratelimit-headers/),
+  with one quota unit being one credit: `RateLimit-Policy` (e.g.
+  `"default";q=300;w=60`) and `RateLimit` with the remaining credits and the
+  request's cost (e.g. `"default";a=243;c=3`)
+- There is no reset time: as the window slides, credits are freed gradually,
+  60 seconds after the request that used them
 - Status code returned in case of rate limit exceeded: 429, with a
   `Retry-After` header indicating the number of seconds to wait. If the cost
   of a single request is higher than the credit limit, the 429 response has
-  no `Retry-After` (nor `X-RateLimit-Remaining`) header, as retrying will
-  never succeed.
+  no `Retry-After` (nor `X-RateLimit-Remaining` and `RateLimit`) header, as
+  retrying will never succeed.
 
 Furthermore, the number of concurrent heavy requests per worker might also
 be limited to avoid overloading the serving cluster or database; in such
