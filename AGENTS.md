@@ -450,6 +450,16 @@ The API is deployed on every push to `main` and is not versioned semantically.
 
 ---
 
+## Pull requests
+
+Open PRs as drafts, and never mark one ready for review. Use
+`.github/pull_request_template.md` for the PR description. Leave the Summary for the
+author to write in their own words, and put your own text under Details, marked as
+AI-generated (e.g. "From AI:"). Tick only the checks that were actually done, and never
+tick "Read every changed line myself" for the author.
+
+---
+
 ## Testing
 
 Tests use `pytest` with FastAPI's `TestClient`:
