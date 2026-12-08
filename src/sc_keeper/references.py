@@ -278,14 +278,19 @@ SnapshotList.model_config["json_schema_extra"] = {
 
 
 class SnapshotManifest(BaseModel):
-    """Every file of a database hash's snapshots, sorted by path."""
+    """Every file of a database hash's snapshots, sorted by path.
+
+    Columnar, like the snapshots: one array per field, all of the same length, the
+    i-th element of each describing the i-th file.
+    """
 
     path: List[str] = Field(
-        description="Route below `/snapshot/{hash}/`, e.g. `server_price/aws`."
+        description="Route of each file below `/snapshot/{hash}/`, e.g. "
+        "`server_price/aws`."
     )
-    rows: List[int] = Field(description="Number of rows in the file.")
+    rows: List[int] = Field(description="Number of rows in each file.")
     sha256: List[str] = Field(
-        description="SHA-256 of the file's uncompressed JSON, in lowercase hex."
+        description="SHA-256 of each file's uncompressed JSON, in lowercase hex."
     )
 
 

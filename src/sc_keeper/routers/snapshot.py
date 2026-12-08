@@ -364,7 +364,10 @@ def snapshot_list() -> Response:
     description=(
         "Every snapshot file of a database hash, sorted by path: its route below "
         "`/snapshot/{hash}/` (`path`), its number of rows (`rows`), and the SHA-256 of "
-        "its uncompressed JSON (`sha256`). Compare the checksums with your last refresh "
+        "its uncompressed JSON (`sha256`). Columnar JSON like the snapshots: one "
+        "array per field, the i-th element of each describing the i-th file, e.g. "
+        '`{"path": ["country", "server/aws"], "rows": [54, 1419], "sha256": '
+        '["41d0…", "7ab3…"]}`. Compare the checksums with your last refresh '
         "to skip files that didn't change, e.g. specs, regions and zones, which rarely "
         "do. The manifest also lists which tables, vendors and benchmarks the hash "
         "has.\n\n" + _CONSISTENCY + "\n\n" + _USAGE

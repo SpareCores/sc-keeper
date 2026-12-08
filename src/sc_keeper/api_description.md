@@ -78,10 +78,12 @@ To read several tables from the same version, use the `/snapshot` endpoints (API
 key required, see Authentication below). They serve each table as a file pinned
 to a database hash, with tables that reference a vendor split by vendor, e.g.
 `/snapshot/{hash}/server_price/aws`, with only available records (except servers
-and databases, listed with every status) and prices in USD. The responses are columnar JSON (one array per column, with one element per
-row), sent gzipped: send `Accept-Encoding: gzip` (curl: `--compressed`).
-`/snapshot/{hash}` lists every file of a hash with a checksum, so you can skip
-files that didn't change since your last refresh. `/snapshots` (public) lists the
+and databases, listed with every status) and prices in USD. The responses are
+columnar JSON (one array per column, with one element per row), sent gzipped:
+send `Accept-Encoding: gzip` (curl: `--compressed`). `/snapshot/{hash}` lists
+every file of a hash with a checksum, so you can skip files that didn't change
+since your last refresh. It is columnar JSON too: `{"path": [...], "rows":
+[...], "sha256": [...]}`, with one element per file. `/snapshots` (public) lists the
 database hashes with snapshots, newest first.
 
 1. Take the first (newest) hash from `/snapshots`, and fetch every snapshot with
