@@ -6,6 +6,13 @@ Breaking changes:
   `/server/{vendor}/{server}/prices/`) return 404 instead of a 307 redirect to the
   path without it, as the redirect target relied on the `Host` header, which a proxy or CDN might rewrite
 
+New features:
+
+- `categories` filter of `/servers`: servers in any of the selected categories (e.g.
+  `GPU Accelerated`, `Burstable & Budget`), as listed in `categories` of
+  `/server/{vendor}/{server}/descriptions`; servers without a description never match
+  (#135)
+
 Improvements:
 
 - `Server.bootable_storage_ids`: the storages that can be the boot (OS) disk of the

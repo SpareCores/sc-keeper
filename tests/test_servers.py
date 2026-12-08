@@ -165,6 +165,39 @@ class TestFiltering:
         )
         assert len(both) <= len(one)
 
+    def test_categories_filter(self):
+        def server_categories(s):
+            resp = client.get(f"/server/{s['vendor_id']}/{s['server_id']}/descriptions")
+            assert resp.status_code == 200
+            return resp.json()["categories"]
+
+        gpu, _ = get_servers(categories=["GPU Accelerated"], limit=10)
+        assert gpu
+        assert all("GPU Accelerated" in server_categories(s) for s in gpu)
+
+        either, _ = get_servers(
+            categories=["GPU Accelerated", "Burstable & Budget"], limit=25
+        )
+        assert either
+        assert all(
+            {"GPU Accelerated", "Burstable & Budget"} & set(server_categories(s))
+            for s in either
+        )
+        _, gpu_resp = get_servers(
+            categories=["GPU Accelerated"], add_total_count_header=True, limit=1
+        )
+        _, either_resp = get_servers(
+            categories=["GPU Accelerated", "Burstable & Budget"],
+            add_total_count_header=True,
+            limit=1,
+        )
+        assert int(either_resp.headers["x-total-count"]) > int(
+            gpu_resp.headers["x-total-count"]
+        )
+
+        resp = client.get("/servers", params={"categories": "No Such Category"})
+        assert resp.status_code == 422
+
     def test_cpu_hyperthreading_filter(self):
         enabled, _ = get_servers(cpu_hyperthreading=True, limit=25)
         assert enabled
