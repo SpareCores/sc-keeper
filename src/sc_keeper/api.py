@@ -270,6 +270,8 @@ app = FastAPI(
         "email": "social@sparecores.com",
     },
     lifespan=lifespan,
+    # disable auto-redirect relying on the Host header, since it might be rewritten (e.g. CloudFront fallback)
+    redirect_slashes=False,
 )
 
 
