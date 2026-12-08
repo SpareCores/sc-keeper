@@ -1,5 +1,12 @@
 ## December 2026
 
+New features:
+
+- `categories` filter of `/servers`: servers in any of the selected categories (e.g.
+  `GPU Accelerated`, `Burstable & Budget`), as listed in `categories` of
+  `/server/{vendor}/{server}/descriptions`; servers without a description never match
+  (#135)
+
 Improvements:
 
 - `Server.bootable_storage_ids`: the storages that can be the boot (OS) disk of the
