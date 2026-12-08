@@ -280,3 +280,13 @@ def test_ping():
     response = client.get("/ping")
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
+
+
+@pytest.mark.parametrize("path", ["/ping/", "/regions/", "/table/vendor/"])
+def test_no_trailing_slash_redirect(path):
+    """A trailing slash is a 404, not a redirect built from the (maybe rewritten)
+    Host header."""
+    response = client.get(path, follow_redirects=False)
+    assert response.status_code == 404
+    assert "location" not in response.headers
+    assert client.get(path.rstrip("/")).status_code == 200
