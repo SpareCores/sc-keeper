@@ -1,8 +1,8 @@
 """Database table snapshots pinned to a hash.
 
 Every route serves a columnar JSON file built in advance, gzipped, including the
-available records (active or planned for retirement, whose references are available
-too), without the `observed_at` timestamp.
+available records (active or planned for retirement, whose references are kept too;
+servers and databases with every status), without the `observed_at` timestamp.
 """
 
 import gzip
@@ -302,7 +302,11 @@ def _contents(prices: bool = False) -> str:
     lines = [
         "- Only available records: status `active` or `planned-for-retirement`. "
         "Inactive and retired records are left out, and so are rows that reference "
-        "them (e.g. the prices of a retired server, or of an inactive zone).",
+        "them (e.g. the prices in an inactive zone).",
+        "- Except servers and databases, which are listed with every status, including "
+        "`inactive` and `retired` ones, along with their available prices and "
+        "benchmark scores. Not every server or database can be ordered: filter on "
+        "`status` (`active` or `planned-for-retirement`) for the ones that can.",
         "- Every column of the table except `observed_at`: the hash already identifies "
         "the data version. For per-row timestamps, use `/table/*`.",
     ]

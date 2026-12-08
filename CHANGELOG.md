@@ -4,7 +4,13 @@ Breaking changes:
 
 - Endpoint paths with a trailing slash (e.g. `/servers/` or
   `/server/{vendor}/{server}/prices/`) return 404 instead of a 307 redirect to the
-  path without it, as the redirect target relied on the `Host` header, which a proxy or CDN might rewrite
+  path without it, as the redirect target relied on the `Host` header, which a proxy or
+  CDN might rewrite
+- `/snapshot/{hash}/server/{vendor}` and `/snapshot/{hash}/database/{vendor}` list
+  servers and databases with every status except archived, including `inactive` and
+  `retired` ones, so the snapshots also have the available prices and benchmark scores
+  of the types customers still run; filter on `status` (`active` or
+  `planned-for-retirement`) for the ones that can be ordered
 
 New features:
 

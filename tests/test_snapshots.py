@@ -100,12 +100,44 @@ def test_columns_and_enum_values(hash_dir):
     doc = _read(hash_dir, "server/aws")
     assert "observed_at" not in doc
     assert "status" in doc and "vcpus" in doc
-    assert set(doc["status"]) <= {"active", "planned-for-retirement"}
+    assert set(doc["status"]) <= {s.value for s in snapshots.RESOURCE_STATUSES}
+    assert set(_read(hash_dir, "region/aws")["status"]) <= {
+        s.value for s in snapshots.AVAILABLE_STATUSES
+    }
     assert set(doc["cpu_architecture"]) <= {a.value for a in CpuArchitecture}
     prices = _read(hash_dir, "server_price/aws")
     assert "price_monthly" in prices
     assert set(prices["allocation"]) <= {"ondemand", "spot", "reserved"}
     assert set(prices["unit"]) == {"hour"}
+
+
+@pytest.mark.parametrize(
+    "table,id_column", [("server", "server_id"), ("database", "database_id")]
+)
+def test_resources_with_every_status(hash_dir, table, id_column):
+    """R6: servers and databases with every status but archived, with their
+    available prices."""
+    vendors = _vendor_ids(hash_dir)
+    with session.engine.connect() as conn:
+        rows = conn.execute(
+            text(f"SELECT vendor_id, {id_column}, status FROM {table}")
+        ).all()
+    expected = {
+        (v, i) for v, i, status in rows if v in vendors and status != "ARCHIVED"
+    }
+    listed = set()
+    for vendor_id in vendors:
+        doc = _read(hash_dir, f"{table}/{vendor_id}")
+        listed |= {(vendor_id, i) for i in doc[id_column]}
+    assert listed == expected
+
+    unorderable = {(v, i) for v, i, status in rows if status in ("INACTIVE", "RETIRED")}
+    priced = set()
+    for vendor_id in vendors:
+        doc = _read(hash_dir, f"{table}_price/{vendor_id}")
+        priced |= {(vendor_id, i) for i in doc[id_column]}
+        assert set(doc["status"]) <= {"active"}
+    assert priced & unorderable, "expected prices of inactive or retired resources"
 
 
 def test_sorted_by_primary_key(hash_dir):
