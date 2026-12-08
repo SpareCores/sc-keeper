@@ -8,9 +8,10 @@ Breaking changes:
   CDN might rewrite (#136)
 - `/snapshot/{hash}/server/{vendor}` and `/snapshot/{hash}/database/{vendor}` list
   servers and databases with every status except archived, including `inactive` and
-  `retired` ones, so the snapshots also have the available prices and benchmark scores
-  of the types customers still run; filter on `status` (`active` or
-  `planned-for-retirement`) for the ones that can be ordered (#137)
+  `retired` ones, so the snapshots also have the available rows that reference the
+  types customers still run, such as prices, benchmark scores and descriptions; filter
+  on `status` (`active` or `planned-for-retirement`) for the ones that can be ordered
+  (#137)
 
 New features:
 

@@ -300,13 +300,15 @@ or id: don't retry."""
 
 def _contents(prices: bool = False) -> str:
     lines = [
-        "- Only available records: status `active` or `planned-for-retirement`. "
-        "Inactive and retired records are left out, and so are rows that reference "
-        "them (e.g. the prices in an inactive zone).",
-        "- Except servers and databases, which are listed with every status, including "
-        "`inactive` and `retired` ones, along with their available prices and "
-        "benchmark scores. Not every server or database can be ordered: filter on "
-        "`status` (`active` or `planned-for-retirement`) for the ones that can.",
+        "- Servers and databases with every status, including `inactive` and "
+        "`retired` ones, as customers still run retired types. Not every server or "
+        "database can be ordered: filter on `status` (`active` or "
+        "`planned-for-retirement`) for the ones that can.",
+        "- Only available records (status `active` or `planned-for-retirement`) of "
+        "every other table, including the rows that reference servers and databases, "
+        "such as prices, benchmark scores and descriptions. Rows that reference an "
+        "inactive or retired record of these tables are left out too (e.g. the prices "
+        "in an inactive zone).",
         "- Every column of the table except `observed_at`: the hash already identifies "
         "the data version. For per-row timestamps, use `/table/*`.",
     ]

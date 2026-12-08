@@ -72,8 +72,11 @@ response fields and data they depend on.
 - End each entry with the PR number(s) when there is a PR, e.g. `(#123)` or
   `(#12, #15)`; no trailing period. Before the PR is opened, use the number it will
   likely get: one more than the newest issue or PR number, as they share one
-  sequence (`gh api 'repos/{owner}/{repo}/issues?state=all&per_page=1' --jq
-  '.[0].number'`). When reviewing a PR, check that its entries carry its number.
+  sequence. When reviewing a PR, check that its entries carry its number.
+
+  ```sh
+  gh api 'repos/{owner}/{repo}/issues?state=all&per_page=1' --jq '.[0].number'
+  ```
 
 ## Formatting
 

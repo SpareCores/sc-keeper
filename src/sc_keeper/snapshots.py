@@ -79,7 +79,8 @@ SCORE_TABLE = BenchmarkScore
 # R6: available records
 AVAILABLE_STATUSES = (Status.ACTIVE, Status.PLANNED_FOR_RETIREMENT)
 # except servers and databases: every status but archived, as clients still run
-# retired types; their prices and scores are still available records only
+# retired types; the rows that reference them (e.g. prices, scores and descriptions)
+# are still available records only
 RESOURCE_TABLES = {Server.__table__.name, Database.__table__.name}
 RESOURCE_STATUSES = tuple(s for s in Status if s != Status.ARCHIVED)
 # R8: every column except these

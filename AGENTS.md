@@ -324,8 +324,8 @@ The extender will automatically be picked up by the `extenders` list at the bott
 `/snapshot/{hash}/...` serves every table pinned to a database hash as gzipped
 columnar JSON (API key required). Only available records are included
 (`ACTIVE` and `PLANNED_FOR_RETIREMENT`), except servers and databases, which have every
-status but `ARCHIVED`, so clients can resolve retired types; their prices and scores
-are still available records only. Prices are in USD. Snapshots are built once
+status but `ARCHIVED`, so clients can resolve retired types; the rows that reference
+them, such as prices, scores and descriptions, are still available records only. Prices are in USD. Snapshots are built once
 per hash into `SNAPSHOT_DIR` and shared between instances through S3
 (`SNAPSHOT_S3_URI`). See the module docstrings of `snapshots.py` and
 `snapshot_storage.py` for the file layout and lifecycle.
