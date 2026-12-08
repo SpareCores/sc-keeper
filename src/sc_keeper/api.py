@@ -34,7 +34,7 @@ from sc_crawler.tables import (
     Zone,
 )
 from sqlalchemy.orm import aliased, contains_eager, selectinload
-from sqlmodel import Session, String, case, func, or_, select
+from sqlmodel import Session, String, case, exists, func, or_, select
 
 from . import parameters as options
 from . import routers
@@ -270,6 +270,8 @@ app = FastAPI(
         "email": "social@sparecores.com",
     },
     lifespan=lifespan,
+    # disable auto-redirect relying on the Host header, since it might be rewritten (e.g. CloudFront fallback)
+    redirect_slashes=False,
 )
 
 
@@ -327,6 +329,9 @@ app.add_middleware(
         "X-RateLimit-Limit",
         "X-RateLimit-Cost",
         "X-RateLimit-Remaining",
+        "X-RateLimit-Window",
+        "RateLimit-Policy",
+        "RateLimit",
         DATA_HASH_HEADER,
         DATA_PUBLISHED_AT_HEADER,
     ],
@@ -429,6 +434,7 @@ def search_servers(
     only_active: options.only_active = None,
     only_orderable: options.only_orderable = True,
     status: options.status = None,
+    categories: options.server_categories = None,
     vendor: options.vendor = None,
     compliance_framework: options.compliance_framework = None,
     regions: options.regions = None,
@@ -643,6 +649,17 @@ def search_servers(
             .scalar_subquery()
         )
         conditions.add(flag_count == len(requested_flags))
+    if categories:
+        category = func.json_each(ServerDescription.categories).table_valued(
+            "value", name="category", joins_implicitly=True
+        )
+        conditions.add(
+            exists()
+            .where(ServerDescription.vendor_id == Server.vendor_id)
+            .where(ServerDescription.server_id == Server.server_id)
+            .where(not_archived(ServerDescription.status))
+            .where(category.c.value.in_([c.value for c in categories]))
+        )
     if cpu_hyperthreading is not None:
         if cpu_hyperthreading:
             conditions.add(Server.vcpus > Server.cpu_cores)

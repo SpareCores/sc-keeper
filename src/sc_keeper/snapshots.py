@@ -78,6 +78,11 @@ SCORE_TABLE = BenchmarkScore
 
 # R6: available records
 AVAILABLE_STATUSES = (Status.ACTIVE, Status.PLANNED_FOR_RETIREMENT)
+# except servers and databases: every status but archived, as clients still run
+# retired types; the rows that reference them (e.g. prices, scores and descriptions)
+# are still available records only
+RESOURCE_TABLES = {Server.__table__.name, Database.__table__.name}
+RESOURCE_STATUSES = tuple(s for s in Status if s != Status.ARCHIVED)
 # R8: every column except these
 EXCLUDED_COLUMNS = {"observed_at"}
 # R9: prices converted to USD
@@ -158,7 +163,10 @@ class RawJson(str):
 
 
 class Selection:
-    """Available rows of tables (R6), whose references are available too (R7).
+    """Available rows of tables (R6), whose references are kept too (R7).
+
+    Servers and databases are kept with every status except archived, so the
+    available prices and scores of inactive and retired ones are kept as well.
 
     A row is kept only if every foreign key to a table with a status column points
     to a row that is kept itself, recursively, so every reference between the
@@ -196,7 +204,12 @@ class Selection:
             f"SELECT {', '.join(_quote(c) for c in columns)} FROM {_quote(table.name)}"
         )
         if "status" in table.c:
-            statuses = ", ".join(f"'{s.name}'" for s in AVAILABLE_STATUSES)
+            kept = (
+                RESOURCE_STATUSES
+                if table.name in RESOURCE_TABLES
+                else AVAILABLE_STATUSES
+            )
+            statuses = ", ".join(f"'{s.name}'" for s in kept)
             sql += f" WHERE status IN ({statuses})"
         sql += " ORDER BY " + ", ".join(_quote(c.name) for c in table.primary_key)
 

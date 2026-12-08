@@ -95,6 +95,11 @@ def test_rate_limit_headers_present(client_with_rate_limit):
     assert int(response.headers["X-RateLimit-Cost"]) >= 0
     assert int(response.headers["X-RateLimit-Remaining"]) >= 0
 
+    # the same in the format of draft-ietf-httpapi-ratelimit-headers
+    assert response.headers["X-RateLimit-Window"] == "60"
+    assert response.headers["RateLimit-Policy"] == '"default";q=10;w=60'
+    assert response.headers["RateLimit"] == '"default";a=9;c=1'
+
 
 def test_rate_limit_custom_credit_cost(client_with_rate_limit):
     """Test that custom credit costs are applied correctly (e.g., /servers costs 3 credits)."""
@@ -177,6 +182,9 @@ def test_rate_limit_retry_after(client_with_rate_limit):
     assert response.status_code == 429
     assert 1 <= int(response.headers["Retry-After"]) <= 60
     assert response.headers["X-RateLimit-Remaining"] == "0"
+    assert response.headers["X-RateLimit-Window"] == "60"
+    assert response.headers["RateLimit-Policy"] == '"default";q=10;w=60'
+    assert response.headers["RateLimit"] == '"default";a=0;c=1'
     # per-client response, must not be cached by CDN/proxies
     assert response.headers["Cache-Control"] == "private, no-store"
     assert response.headers["Content-Type"].startswith("text/plain")
@@ -185,6 +193,8 @@ def test_rate_limit_retry_after(client_with_rate_limit):
     exposed = response.headers["Access-Control-Expose-Headers"].lower()
     assert "retry-after" in exposed
     assert "x-ratelimit-remaining" in exposed
+    for header in ("x-ratelimit-window", "ratelimit-policy", "ratelimit"):
+        assert header in exposed.split(", ")
 
 
 def test_retry_after_waits_for_enough_credits():
@@ -217,6 +227,9 @@ def test_rate_limit_never_affordable_has_no_retry_after(monkeypatch, caplog):
         response = client.get("/servers", params={"limit": 1})
     assert response.status_code == 429
     assert "Retry-After" not in response.headers
+    # no available quota to report, only the policy
+    assert "RateLimit" not in response.headers
+    assert response.headers["RateLimit-Policy"] == '"default";q=2;w=60'
     assert response.headers["Cache-Control"] == "private, no-store"
     assert "higher than the credit limit" in response.text
     logged = [

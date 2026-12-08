@@ -1,8 +1,9 @@
 """Database table snapshots pinned to a hash.
 
 Every route serves a columnar JSON file built in advance, gzipped, including the
-available records (active or planned for retirement, whose references are available
-too), without the `observed_at` timestamp.
+available records (active or planned for retirement, whose references are kept too;
+servers and databases with every status except archived), without the `observed_at`
+timestamp.
 """
 
 import gzip
@@ -300,9 +301,15 @@ or id: don't retry."""
 
 def _contents(prices: bool = False) -> str:
     lines = [
-        "- Only available records: status `active` or `planned-for-retirement`. "
-        "Inactive and retired records are left out, and so are rows that reference "
-        "them (e.g. the prices of a retired server, or of an inactive zone).",
+        "- Servers and databases with every status except `archived`, including "
+        "`inactive` and `retired` ones, as customers still run retired types. Not every server or "
+        "database can be ordered: filter on `status` (`active` or "
+        "`planned-for-retirement`) for the ones that can.",
+        "- Only available records (status `active` or `planned-for-retirement`) of "
+        "every other table, including the rows that reference servers and databases, "
+        "such as prices, benchmark scores and descriptions. Rows that reference an "
+        "inactive or retired record of these tables are left out too (e.g. the prices "
+        "in an inactive zone).",
         "- Every column of the table except `observed_at`: the hash already identifies "
         "the data version. For per-row timestamps, use `/table/*`.",
     ]
@@ -360,7 +367,10 @@ def snapshot_list() -> Response:
     description=(
         "Every snapshot file of a database hash, sorted by path: its route below "
         "`/snapshot/{hash}/` (`path`), its number of rows (`rows`), and the SHA-256 of "
-        "its uncompressed JSON (`sha256`). Compare the checksums with your last refresh "
+        "its uncompressed JSON (`sha256`). Columnar JSON like the snapshots: one "
+        "array per field, the i-th element of each describing the i-th file, e.g. "
+        '`{"path": ["country", "server/aws"], "rows": [54, 1419], "sha256": '
+        '["41d0…", "7ab3…"]}`. Compare the checksums with your last refresh '
         "to skip files that didn't change, e.g. specs, regions and zones, which rarely "
         "do. The manifest also lists which tables, vendors and benchmarks the hash "
         "has.\n\n" + _CONSISTENCY + "\n\n" + _USAGE
