@@ -1,5 +1,11 @@
 ## December 2026
 
+Breaking changes:
+
+- Endpoint paths with a trailing slash (e.g. `/servers/` or
+  `/server/{vendor}/{server}/prices/`) return 404 instead of a 307 redirect to the
+  path without it, as the redirect target relied on the `Host` header, which a proxy or CDN might rewrite
+
 Improvements:
 
 - `Server.bootable_storage_ids`: the storages that can be the boot (OS) disk of the
