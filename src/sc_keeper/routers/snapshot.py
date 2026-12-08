@@ -2,7 +2,8 @@
 
 Every route serves a columnar JSON file built in advance, gzipped, including the
 available records (active or planned for retirement, whose references are kept too;
-servers and databases with every status), without the `observed_at` timestamp.
+servers and databases with every status except archived), without the `observed_at`
+timestamp.
 """
 
 import gzip
@@ -300,8 +301,8 @@ or id: don't retry."""
 
 def _contents(prices: bool = False) -> str:
     lines = [
-        "- Servers and databases with every status, including `inactive` and "
-        "`retired` ones, as customers still run retired types. Not every server or "
+        "- Servers and databases with every status except `archived`, including "
+        "`inactive` and `retired` ones, as customers still run retired types. Not every server or "
         "database can be ordered: filter on `status` (`active` or "
         "`planned-for-retirement`) for the ones that can.",
         "- Only available records (status `active` or `planned-for-retirement`) of "
