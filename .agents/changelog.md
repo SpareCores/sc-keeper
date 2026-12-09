@@ -62,8 +62,9 @@ response fields and data they depend on.
   `Added`, `Fix`, `Fixed`, `Upgrade`, `Expose`, `Return`). Under `Improvements:`, start
   an entry for something added with "New", so readers can tell it is new.
   - Breaking change: `` `Server.gpu_*` and `gpus` fields renamed to `accelerator_*` and
-    `accelerators` in responses and `order_by` (`sparecores-crawler` v0.10.0); the
-    `gpu_*` query parameters keep their names ``
+    `accelerators` in responses and `order_by`
+    ([`sparecores-crawler` v0.10.0](https://docs.sparecores.com/crawler/news#v0100-october-8-2026));
+    the `gpu_*` query parameters keep their names ``
   - New feature: `` `/ping` liveness check that answers as long as the process runs,
     without the database or the thread pool shared by the other endpoints ``
   - Improvement: `` New `Retry-After` header in 429 responses, exposed to browsers via

@@ -62,17 +62,19 @@ Improvements:
   speeds of servers (`storage_read_iops_max`, `storage_write_iops_max`,
   `storage_read_throughput_max`, `storage_write_throughput_max`) and the same per-disk
   speeds in `Server.storages`
-  ([`sparecores-crawler` v0.12.0](https://docs.sparecores.com/crawler/news#v0120-november-21-2026))
-  (#120)
+  ([`sparecores-crawler` v0.11.1](https://docs.sparecores.com/crawler/news#v0111-november-20-2026)
+  and [v0.12.0](https://docs.sparecores.com/crawler/news#v0120-november-21-2026)) (#120)
 - Records with the new `ARCHIVED` status (replaced or deliberately dropped records, e.g.
   the old Hetzner datacenter regions) left out of every endpoint, including `/regions`,
   the `/table/...` endpoints and `only_orderable=false` or `only_active=false` queries;
-  there is no parameter to include them (#114)
+  there is no parameter to include them
+  ([`sparecores-crawler` v0.11.0](https://docs.sparecores.com/crawler/news#v0110-november-16-2026))
+  (#114)
 - New `SC-Data-Hash` and `SC-Data-Published-At` headers: the hash and the publication
   time of the database a response was built from (#111)
-- `/healthcheck` lists the database hashes with snapshots on the instance in
-  `snapshot_hashes`, and returns the publication time of the database in
-  `database_published_at` (#111)
+- New `database_published_at` and `snapshot_hashes` fields in `/healthcheck`: the
+  publication time of the database and the database hashes with snapshots on the
+  instance (#111)
 - New enum value descriptions in the OpenAPI schema (#115)
 
 Fixes:
@@ -121,10 +123,14 @@ New features:
 Improvements:
 
 - New `Server.accelerator_type`, `series`, `api_reference_object` and
-  `compatible_storage_ids` fields in `/table/server/meta` (#104)
+  `compatible_storage_ids` fields in `/table/server/meta`
+  ([`sparecores-crawler` v0.10.0](https://docs.sparecores.com/crawler/news#v0100-october-8-2026))
+  (#104)
 - New benchmark `subcategory` field in `/benchmark_configs`; configs and server and
   database benchmarks are ordered by the new categories, then subcategory and
-  `benchmark_id` (#104)
+  `benchmark_id`
+  ([`sparecores-crawler` v0.10.0](https://docs.sparecores.com/crawler/news#v0100-october-8-2026))
+  (#104)
 - New `Retry-After` header in 429 responses, exposed to browsers via CORS along with the
   `X-RateLimit-*` headers (#102)
 - Responses compressed by CloudFront instead of gzip at the origin (#100)
@@ -133,15 +139,15 @@ Improvements:
   manually bumped (and long stale) `0.3.6` (#106)
 - The most recent inspector rules from the sc-crawler GitHub repo, used at Docker build
   time when its version matches the installed `sparecores-crawler`, so rule changes no
-  longer need a PyPI release. `/healthcheck` shows the source of the rules in
-  `inspector_rules` (#109)
+  longer need a PyPI release. `/healthcheck` shows the source of the rules in the
+  new `inspector_rules` field (#109)
 
 Fixes:
 
 - The values of the `gpu_model` filter no longer include TPU models (e.g. `v5e`), as
   GPUs are now identified by the new `Server.accelerator_type` field instead of model
   name patterns (#104)
-- Correct `X-Total-Count` header for `/servers` with a non-default
+- The `X-Total-Count` header of `/servers` is correct with a non-default
   `best_price_allocation` and no filter for orderable servers (#101)
 - CORS headers in early 401 and 429 responses, so browsers can read them (#102)
 - CORS preflight requests do not charge rate-limit credits or verify tokens
@@ -216,6 +222,7 @@ Breaking changes:
 
 - `Server.network_speed` field renamed to `network_speed_baseline`
   ([`sparecores-crawler` v0.6.0](https://docs.sparecores.com/crawler/news#v060-june-3-2026))
+  (#80)
 - `network_speed_min` filter on `/servers` renamed to `network_speed_baseline_min` (#84)
 
 New features:
@@ -324,11 +331,11 @@ Improvements:
 Fixes:
 
 - Tiered prices converted to the requested currency in `/server_prices` results (#55)
-- Correct `X-Total-Count` header for `/servers` when ordered by price-derived fields
-  without filtering for active servers (#56)
+- The `X-Total-Count` header of `/servers` is correct when ordered by price-derived
+  fields without filtering for active servers (#56)
 - Server prices without a related server score left out when ordering by score or
   `score_per_price` (#56, #57)
-- Correct `price_max` calculation and currency check on `/server_prices` (#60)
+- The `price_max` calculation and currency check on `/server_prices` are correct (#60)
 
 ## January 2026
 
