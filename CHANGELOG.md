@@ -28,8 +28,10 @@ Improvements:
   seconds, and the same limits as `RateLimit-Policy` and `RateLimit` headers following
   the IETF draft (e.g. `"default";q=300;w=60` and `"default";a=243;c=3`, one quota
   unit being one credit), all exposed to browsers via CORS (#137)
-- `/benchmark_score_stats` and `/debug` marked as deprecated in the API docs: both are
-  getting slower as the data grows and will be removed soon (#138)
+- `/benchmark_score_stats` marked as deprecated in the API docs: it is getting slower
+  as the data grows and will be removed soon (#138)
+- `/debug` responds in milliseconds instead of about 5 seconds, as it is computed
+  once per data update (#138)
 
 ## November 2026
 

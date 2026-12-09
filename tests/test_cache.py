@@ -97,7 +97,7 @@ def _too_many_heavy_jobs(client):
         raise HTTPException(status_code=503, detail="Server busy")
 
     with patch("sc_keeper.limits.SemaphoreLimiter.__aenter__", busy):
-        return client.get("/debug")
+        return client.get("/server_prices")
 
 
 @pytest.mark.parametrize(
