@@ -145,6 +145,46 @@ class ServerExtra(ServerExtraBase, table=True):
         return query
 
 
+class ServerBenchmarkFamilyBase(HasServerPK, HasVendorPKFK):
+    benchmark_family: str = Field(
+        primary_key=True,
+        description="Benchmark ID before the colon, e.g. stress_ng.",
+    )
+
+
+class ServerBenchmarkFamily(ServerBenchmarkFamilyBase, table=True):
+    """Materialized view on the benchmark families with scores for each server."""
+
+    @staticmethod
+    def query():
+        benchmark_family = case(
+            (
+                func.instr(BenchmarkScore.benchmark_id, ":") > 0,
+                func.substr(
+                    BenchmarkScore.benchmark_id,
+                    1,
+                    func.instr(BenchmarkScore.benchmark_id, ":") - 1,
+                ),
+            ),
+            else_=BenchmarkScore.benchmark_id,
+        )
+        return (
+            select(
+                BenchmarkScore.vendor_id,
+                BenchmarkScore.server_id,
+                benchmark_family,
+            )
+            .where(BenchmarkScore.status == Status.ACTIVE)
+            .where(BenchmarkScore.resource_type == ResourceType.SERVER)
+            .where(BenchmarkScore.score.isnot(None))
+            .group_by(
+                BenchmarkScore.vendor_id,
+                BenchmarkScore.server_id,
+                benchmark_family,
+            )
+        )
+
+
 class DatabaseExtraBase(HasDatabasePK, HasVendorPKFK):
     min_price: Optional[float]
     min_price_ondemand: Optional[float]

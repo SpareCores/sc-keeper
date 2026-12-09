@@ -30,6 +30,22 @@ def test_healthcheck():
     assert response.json()["inspector_rules"] == "pypi"
 
 
+def test_debug():
+    response = client.get("/debug")
+    assert response.status_code == 200
+    data = response.json()
+    assert "stress_ng" in data["benchmark_families"]
+    aws = next(v for v in data["vendors"] if v["vendor_id"] == "aws")
+    assert aws["all"] == aws["active"] + aws["inactive"]
+    assert aws["active"] == aws["evaluated"] + aws["missing"]
+    server = next(s for s in data["servers"] if s["server_id"] == "t3.nano")
+    assert server["has_benchmarks"] and server["benchmarks"]["stress_ng"]
+    # built once per data version, then served from memory
+    response = client.get("/debug")
+    assert response.json() == data
+    assert response.elapsed.total_seconds() < 0.1
+
+
 test_general_params = [
     {},
     {"vendor": ["hcloud"]},

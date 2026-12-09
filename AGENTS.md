@@ -145,6 +145,9 @@ Built at startup (`views.py`) and stored alongside the crawler tables:
   `min_price_spot`, `min_price_ondemand` (hourly) and `min_price_ondemand_monthly`.
 - **`DatabaseExtra`** (`vendor_id`, `database_id`): USD-normalised `min_price`,
   `min_price_ondemand`, `min_price_ondemand_monthly`.
+- **`ServerBenchmarkFamily`** (`vendor_id`, `server_id`, `benchmark_family`): the
+  benchmark families (benchmark ID before the colon) with active scores per server,
+  used by `/debug`.
 - **`Currency`** (`base`, `quote`, `rate`): exchange rates for all currency pairs.
 
 Join the `*Extra` views to their resource table with an **outer join** — not all
