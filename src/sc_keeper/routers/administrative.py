@@ -97,7 +97,7 @@ STATS_TABLES = {
     "vendors": Vendor,
     "regions": Region,
     "zones": Zone,
-    "server_types": Server,
+    "servers": Server,
     "server_prices": ServerPrice,
     "benchmark_scores": BenchmarkScore,
 }
@@ -122,8 +122,8 @@ def get_stats(
 ) -> dict:
     """Return counts of records in each table, optionally filtered by vendor and status.
 
-    Only the requested tables are counted and returned, e.g. `tables=server_types`
-    returns `total_server_types` only.
+    Only the requested tables are counted and returned, e.g. `tables=servers`
+    returns `total_servers` only.
     """
 
     def _count(table):

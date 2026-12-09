@@ -63,8 +63,8 @@ def test_stats():
         assert azure_active[key] <= azure[key]
     assert azure["total_benchmark_scores"] > 0
     # only the requested tables are counted
-    subset = stats(vendor="azure", tables=["zones", "server_types"])
-    assert subset == {k: azure[k] for k in ["total_zones", "total_server_types"]}
+    subset = stats(vendor="azure", tables=["zones", "servers"])
+    assert subset == {k: azure[k] for k in ["total_zones", "total_servers"]}
     response = client.get("/stats", params={"tables": "unknown"})
     assert response.status_code == 422
 

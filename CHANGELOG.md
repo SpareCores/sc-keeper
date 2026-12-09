@@ -12,6 +12,8 @@ Breaking changes:
   types customers still run, such as prices, benchmark scores and descriptions; filter
   on `status` (`active` or `planned-for-retirement`) for the ones that can be ordered
   (#137)
+- `total_server_types` of `/stats` renamed to `total_servers`, to be consistent with
+  how the Spare Cores Navigator refers to server types everywhere else (#139)
 
 New features:
 
@@ -20,8 +22,8 @@ New features:
   `/server/{vendor}/{server}/descriptions`; servers without a description never match
   (#135)
 - `tables` parameter of `/stats` to count only the selected tables (e.g.
-  `tables=server_types`), which is faster without the largest ones, `server_prices`
-  and `benchmark_scores`; all tables are counted by default (#139)
+  `tables=servers`), which is faster without the largest ones, `server_prices` and
+  `benchmark_scores`; all tables are counted by default (#139)
 
 Improvements:
 
