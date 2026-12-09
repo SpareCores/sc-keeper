@@ -12,6 +12,11 @@ Breaking changes:
   types customers still run, such as prices, benchmark scores and descriptions; filter
   on `status` (`active` or `planned-for-retirement`) for the ones that can be ordered
   (#137)
+- `Server.hypervisor` field limited to `KVM`, `Xen`, `Nitro`, `Hyper-V` and the new
+  `Bare metal` value instead of free text (e.g. `nitro` is now `Nitro` and `QEMU` is
+  now `KVM`), so an empty value means unknown
+  ([`sparecores-crawler` v0.13.0](https://docs.sparecores.com/crawler/news#v0130-december-1-2026))
+  (#131)
 
 New features:
 
@@ -22,12 +27,13 @@ New features:
 
 Improvements:
 
-- `Server.bootable_storage_ids`: the storages that can be the boot (OS) disk of the
-  server, in the server responses and `/table/server/meta` (`sparecores-crawler` v0.13.1)
-- `X-RateLimit-Window` header with the length of the rate limit's sliding window in
-  seconds, and the same limits as `RateLimit-Policy` and `RateLimit` headers following
-  the IETF draft (e.g. `"default";q=300;w=60` and `"default";a=243;c=3`, one quota
-  unit being one credit), all exposed to browsers via CORS (#137)
+- New `Server.bootable_storage_ids` field: the storages that can be the boot (OS) disk
+  of the server, in the server responses and `/table/server/meta`
+  ([`sparecores-crawler` v0.13.1](https://docs.sparecores.com/crawler/news#v0131-december-4-2026))
+- New `X-RateLimit-Window` header with the length of the rate limit's sliding window
+  in seconds, and the same limits as `RateLimit-Policy` and `RateLimit` headers
+  following the IETF draft (e.g. `"default";q=300;w=60` and `"default";a=243;c=3`, one
+  quota unit being one credit), all exposed to browsers via CORS (#137)
 
 ## November 2026
 
@@ -62,8 +68,8 @@ Improvements:
   the old Hetzner datacenter regions) left out of every endpoint, including `/regions`,
   the `/table/...` endpoints and `only_orderable=false` or `only_active=false` queries;
   there is no parameter to include them (#114)
-- New `SC-Data-Hash` and `SC-Data-Published-At` headers in every response: the hash and
-  the publication time of the database it was built from (#111)
+- New `SC-Data-Hash` and `SC-Data-Published-At` headers: the hash and the publication
+  time of the database a response was built from (#111)
 - `/healthcheck` lists the database hashes with snapshots on the instance in
   `snapshot_hashes`, and returns the publication time of the database in
   `database_published_at` (#111)
@@ -75,6 +81,8 @@ Fixes:
   the servers of the same series (e.g. `t2d`), and falls back to the same family (a
   broad category at most vendors, e.g. "General Purpose") only when the series is
   unknown or has fewer than 3 other servers (#113, #116)
+- `/table/server/meta` names the storage IOPS columns with `IOPS` instead of `Iops`
+  (#126)
 
 ## October 2026
 
@@ -104,9 +112,11 @@ New features:
   `benchmark_score_max` and `benchmark_score_per_vcpu_min` filters on `/servers` (#101)
 - `only_active` filter on `/server/{vendor}/{server}/prices`, to include inactive server
   prices
-- `/inspector/task_block_reason_codes` and
-  `/inspector/server/{vendor}/{server}/task_block_reason_codes` endpoints that tell why
-  inspector tasks are blocked (#99, #103)
+- `/inspector/servers/task_block_reason_codes`,
+  `/inspector/databases/task_block_reason_codes`,
+  `/inspector/server/{vendor}/{server}/task_block_reason_codes` and
+  `/inspector/database/{vendor}/{database}/task_block_reason_codes` endpoints that tell
+  why inspector tasks are blocked (#99, #103)
 
 Improvements:
 
@@ -330,7 +340,7 @@ New features:
 - Credit-based rate limiting, with configurable penalties for different response codes
   (#50)
 - CEL (Common Expression Language) expressions for token validation and claim
-  extraction
+  extraction, applied in token introspection only
 - User authentication and token source tracking
 - Optional authentication for specific endpoints (#50)
 - `/table/server_prices` table dump with filters, which requires authentication (#49)
@@ -357,7 +367,8 @@ Fixes:
 
 Breaking changes:
 
-- v1 server details endpoint removed; use the v2 server details endpoints (#47)
+- `/server/{vendor}/{server}` server details endpoint removed; use
+  `/v2/server/{vendor}/{server}` instead (#47)
 
 New features:
 
@@ -383,8 +394,8 @@ Fixes:
 
 New features:
 
-- Storage prices endpoint with filters (#39)
-- Traffic prices endpoint with monthly prices (#42)
+- `/storage_prices` endpoint with filters (#39)
+- `/traffic_prices` endpoint with monthly prices (#42)
 - Similar servers endpoint based on hardware specifications (#33, #35)
 - Server details v2 endpoints (#35)
 
@@ -425,11 +436,11 @@ Breaking changes:
 New features:
 
 - Benchmark scores endpoint with full benchmark data (#22)
-- Benchmark table dump of all available benchmarks (#22)
+- `/table/benchmark` table dump of all available benchmarks (#22)
 - `SCore` (Spare Cores Score) in API responses (#26)
 - Price per `SCore` (`$Core`), with filtering (#26)
 - Server queries by the `api_reference` parameter (#22)
-- GPU total memory filter (#26)
+- `gpu_memory_total` filter for the total GPU memory (#26)
 
 Improvements:
 
