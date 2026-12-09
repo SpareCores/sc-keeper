@@ -9,10 +9,18 @@ from sc_crawler.table_fields import ResourceType
 from sc_crawler.tables import (
     Benchmark,
     BenchmarkScore,
+    Database,
+    DatabasePrice,
+    DatabaseStorage,
+    DatabaseStoragePrice,
+    Ipv4Price,
     Region,
     Server,
     ServerPrice,
     Status,
+    Storage,
+    StoragePrice,
+    TrafficPrice,
     Vendor,
     Zone,
 )
@@ -99,6 +107,14 @@ STATS_TABLES = {
     "zones": Zone,
     "servers": Server,
     "server_prices": ServerPrice,
+    "storages": Storage,
+    "storage_prices": StoragePrice,
+    "traffic_prices": TrafficPrice,
+    "ipv4_prices": Ipv4Price,
+    "databases": Database,
+    "database_prices": DatabasePrice,
+    "database_storages": DatabaseStorage,
+    "database_storage_prices": DatabaseStoragePrice,
     "benchmark_scores": BenchmarkScore,
 }
 StatsTable = StrEnum("StatsTable", {name: name for name in STATS_TABLES})

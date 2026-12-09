@@ -39,6 +39,11 @@ Improvements:
   once per data update (#138)
 - `/stats` filtered by `vendor` is up to 7 times faster for the vendors with the most
   benchmark scores (e.g. `azure` and `aws`) (#139)
+- `/stats` also counts storages, databases, database storages and their prices, and
+  the traffic and IPv4 prices (`total_storages`, `total_storage_prices`,
+  `total_traffic_prices`, `total_ipv4_prices`, `total_databases`,
+  `total_database_prices`, `total_database_storages` and
+  `total_database_storage_prices`), also selectable with `tables` (#139)
 
 ## November 2026
 
