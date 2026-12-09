@@ -119,12 +119,14 @@ def get_stats(
     }
 
 
-@router.get("/debug", dependencies=[Depends(heavy_job_dep)])
+@router.get("/debug", dependencies=[Depends(heavy_job_dep)], deprecated=True)
 def get_debug_info(db: Session = Depends(get_db)) -> DebugInfoResponse:
     """Return debug information about the availability of benchmark scores for servers.
 
     Returns vendor-level statistics (active priced servers split into evaluated vs
     missing), per-server details, and a list of all benchmark families.
+
+    Deprecated: this endpoint is getting slower as the data grows and will be removed.
     """
 
     servers_query = (
@@ -300,7 +302,9 @@ _BENCHMARK_CONFIG_VALUES_SQL = text("""
 """).bindparams(status=Status.ACTIVE.name, resource_type=ResourceType.SERVER.name)
 
 
-@router.get("/benchmark_score_stats", dependencies=[Depends(heavy_job_dep)])
+@router.get(
+    "/benchmark_score_stats", dependencies=[Depends(heavy_job_dep)], deprecated=True
+)
 def get_benchmark_score_stats(
     db: Session = Depends(get_db),
 ) -> List[BenchmarkScoreStatsItem]:
@@ -315,6 +319,8 @@ def get_benchmark_score_stats(
     Aggregation and histogram binning are done in SQL to avoid transferring
     millions of BenchmarkScore rows.
     Due to the complexity of the query, not using sqlalchemy markup.
+
+    Deprecated: this endpoint is getting slower as the data grows and will be removed.
     """
 
     benchmarks = db.exec(
