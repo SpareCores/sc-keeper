@@ -19,6 +19,9 @@ New features:
   `GPU Accelerated`, `Burstable & Budget`), as listed in `categories` of
   `/server/{vendor}/{server}/descriptions`; servers without a description never match
   (#135)
+- `tables` parameter of `/stats` to count only the selected tables (e.g.
+  `tables=server_types`), which is faster without the largest ones, `server_prices`
+  and `benchmark_scores`; all tables are counted by default (#139)
 
 Improvements:
 
