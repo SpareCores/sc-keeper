@@ -23,7 +23,7 @@ New features:
 Improvements:
 
 - `Server.bootable_storage_ids`: the storages that can be the boot (OS) disk of the
-  server, in the server responses and `/table/server/meta` (`sparecores-crawler` 0.13.1)
+  server, in the server responses and `/table/server/meta` (`sparecores-crawler` v0.13.1)
 - `X-RateLimit-Window` header with the length of the rate limit's sliding window in
   seconds, and the same limits as `RateLimit-Policy` and `RateLimit` headers following
   the IETF draft (e.g. `"default";q=300;w=60` and `"default";a=243;c=3`, one quota
@@ -56,7 +56,7 @@ Improvements:
   speeds of servers (`storage_read_iops_max`, `storage_write_iops_max`,
   `storage_read_throughput_max`, `storage_write_throughput_max`) and the same per-disk
   speeds in `Server.storages`
-  ([`sparecores-crawler` 0.12.0](https://docs.sparecores.com/crawler/news#v0120-november-21-2026))
+  ([`sparecores-crawler` v0.12.0](https://docs.sparecores.com/crawler/news#v0120-november-21-2026))
   (#120)
 - Records with the new `ARCHIVED` status (replaced or deliberately dropped records, e.g.
   the old Hetzner datacenter regions) left out of every endpoint, including `/regions`,
@@ -82,7 +82,7 @@ Breaking changes:
 
 - `Server.gpu_*` and `gpus` fields renamed to `accelerator_*` and `accelerators` in
   responses and `order_by`
-  ([`sparecores-crawler` 0.10.0](https://docs.sparecores.com/crawler/news#v0100-october-8-2026));
+  ([`sparecores-crawler` v0.10.0](https://docs.sparecores.com/crawler/news#v0100-october-8-2026));
   the `gpu_*` query parameters keep their names (#104)
 - `/servers` `gpu_*` filters match only `accelerator_type=GPU`, except `gpu_max`, which
   also matches servers with non-GPU accelerators; `gpu_manufacturer` and `gpu_family`
@@ -191,7 +191,7 @@ New features:
 - `/table/database`, `/table/database_price` and `/table/database_storage` table dump
   endpoints (#89)
 - `/databases` filters for the new fields of
-  [`sparecores-crawler` 0.8.5](https://docs.sparecores.com/crawler/news#v085-july-31-2026)
+  [`sparecores-crawler` v0.8.5](https://docs.sparecores.com/crawler/news#v085-july-31-2026)
   (`wire_protocol`, `max_read_replicas`, monitoring, `connection_pool`,
   `disk_encryption`, `security_features`, `autotuning_apply`, `ha_strategy`, and related
   capabilities) (#89)
@@ -205,7 +205,7 @@ New features:
 Breaking changes:
 
 - `Server.network_speed` field renamed to `network_speed_baseline`
-  ([`sparecores-crawler` 0.6.0](https://docs.sparecores.com/crawler/news#v060-june-3-2026))
+  ([`sparecores-crawler` v0.6.0](https://docs.sparecores.com/crawler/news#v060-june-3-2026))
 - `network_speed_min` filter on `/servers` renamed to `network_speed_baseline_min` (#84)
 
 New features:
@@ -223,7 +223,7 @@ Improvements:
   `scalability`, `hw_virt`, `memory_amount_actual`, `network_speed_max`,
   `network_storage_speed_baseline`, `network_storage_speed_max` and
   `average_time_to_start`)
-  ([`sparecores-crawler` 0.6.0](https://docs.sparecores.com/crawler/news#v060-june-3-2026))
+  ([`sparecores-crawler` v0.6.0](https://docs.sparecores.com/crawler/news#v060-june-3-2026))
   (#80)
 - Clearer parameter titles and descriptions
 

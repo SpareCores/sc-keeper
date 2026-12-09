@@ -27,10 +27,10 @@ response fields and data they depend on.
 - Do not write a standalone "Upgrade to `sparecores-crawler` x.y" entry. List the API
   changes the upgrade brings (new, renamed or removed fields, changed values), each
   under its own subsection, and name the crawler version in the entry, e.g.
-  ``(`sparecores-crawler` 0.12.0)``.
+  ``(`sparecores-crawler` v0.12.0)``.
 - Link each crawler version to its release section in the
   [crawler changelog](https://docs.sparecores.com/crawler/news), e.g.
-  ``([`sparecores-crawler` 0.12.0](https://docs.sparecores.com/crawler/news#v0120-november-21-2026))``.
+  ``([`sparecores-crawler` v0.12.0](https://docs.sparecores.com/crawler/news#v0120-november-21-2026))``.
   The anchor is the release heading in lowercase, without dots, parentheses and commas,
   and with spaces as hyphens.
 
@@ -62,7 +62,7 @@ response fields and data they depend on.
   `Added`, `Fix`, `Fixed`, `Upgrade`, `Expose`, `Return`). Under `Improvements:`, start
   an entry for something added with "New", so readers can tell it is new.
   - Breaking change: `` `Server.gpu_*` and `gpus` fields renamed to `accelerator_*` and
-    `accelerators` in responses and `order_by` (`sparecores-crawler` 0.10.0); the
+    `accelerators` in responses and `order_by` (`sparecores-crawler` v0.10.0); the
     `gpu_*` query parameters keep their names ``
   - New feature: `` `/ping` liveness check that answers as long as the process runs,
     without the database or the thread pool shared by the other endpoints ``
@@ -71,7 +71,7 @@ response fields and data they depend on.
   - Fix: `` The `family` method of `/server/{vendor}/{server}/similar_servers/{by}/{num}`
     returns the servers of the same series ``, not `Fix the family method …`
 - Be specific: name the endpoints, parameters, fields and headers in backticks, and give
-  versions (e.g. `sparecores-crawler` 0.12.0). Group related small changes into one
+  versions (e.g. `sparecores-crawler` v0.12.0). Group related small changes into one
   entry instead of writing "various improvements".
 - Name the kind of each identifier an entry introduces (endpoint, parameter, field,
   header), e.g. `` `Server.retirement_date` field ``, not a bare
