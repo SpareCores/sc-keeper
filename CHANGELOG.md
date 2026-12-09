@@ -32,6 +32,8 @@ Improvements:
   as the data grows and will be removed soon (#138)
 - `/debug` responds in milliseconds instead of about 5 seconds, as it is computed
   once per data update (#138)
+- `/stats` filtered by `vendor` is up to 7 times faster for the vendors with the most
+  benchmark scores (e.g. `azure` and `aws`) (#139)
 
 ## November 2026
 

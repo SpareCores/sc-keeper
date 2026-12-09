@@ -49,6 +49,12 @@ index_defs = [
         BenchmarkScore.resource_type,
         BenchmarkScore.resource_id,
     ],
+    # counting a vendor's non-archived scores (/stats) from the index only
+    [
+        "benchmark_score_idx_vendor_status",
+        BenchmarkScore.vendor_id,
+        BenchmarkScore.status,
+    ],
     [
         "server_price_idx_vendor_region_status",
         ServerPrice.vendor_id,

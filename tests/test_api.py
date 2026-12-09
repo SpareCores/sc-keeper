@@ -46,6 +46,24 @@ def test_debug():
     assert response.elapsed.total_seconds() < 0.1
 
 
+def test_stats():
+    def stats(**params):
+        response = client.get("/stats", params=params)
+        assert response.status_code == 200
+        return response.json()
+
+    everything = stats()
+    azure = stats(vendor="azure")
+    aws = stats(vendor="aws")
+    both = stats(vendor=["azure", "aws"])
+    azure_active = stats(vendor="azure", only_active=True)
+    assert azure["total_vendors"] == 1
+    for key, total in everything.items():
+        assert azure[key] + aws[key] == both[key] <= total
+        assert azure_active[key] <= azure[key]
+    assert azure["total_benchmark_scores"] > 0
+
+
 test_general_params = [
     {},
     {"vendor": ["hcloud"]},
