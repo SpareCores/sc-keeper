@@ -27,6 +27,10 @@ New features:
 
 Improvements:
 
+- `/benchmark_score_stats` marked as deprecated in the API docs: it is getting slower
+  as the data grows and will be removed soon (#138)
+- `/debug` responds in milliseconds instead of about 5 seconds, as it is computed
+  once per data update (#138)
 - New `Server.bootable_storage_ids` field: the storages that can be the boot (OS) disk
   of the server, in the server responses and `/table/server/meta`
   ([`sparecores-crawler` v0.13.1](https://docs.sparecores.com/crawler/news#v0131-december-4-2026))

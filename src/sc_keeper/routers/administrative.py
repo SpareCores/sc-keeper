@@ -3,7 +3,7 @@ from importlib.metadata import version
 from pathlib import Path
 from typing import List
 
-from fastapi import APIRouter, Depends, Security
+from fastapi import APIRouter, Depends, Response, Security
 from sc_crawler.table_fields import ResourceType
 from sc_crawler.tables import (
     Benchmark,
@@ -15,13 +15,13 @@ from sc_crawler.tables import (
     Vendor,
     Zone,
 )
-from sqlmodel import Session, case, func, select, text
+from sqlmodel import Session, func, select, text
 
 from .. import parameters as options
 from .. import snapshots
 from ..auth import User, current_user
 from ..data_version import format_published_at
-from ..database import get_db, request_version, session
+from ..database import DataVersion, get_db, request_version, session
 from ..helpers import not_archived
 from ..limits import heavy_job_dep
 from ..references import (
@@ -31,7 +31,7 @@ from ..references import (
     HealthcheckResponse,
     PingResponse,
 )
-from ..views import ServerExtra
+from ..views import ServerBenchmarkFamily, ServerExtra
 
 router = APIRouter()
 
@@ -119,16 +119,39 @@ def get_stats(
     }
 
 
-@router.get("/debug", dependencies=[Depends(heavy_job_dep)])
-def get_debug_info(db: Session = Depends(get_db)) -> DebugInfoResponse:
+# the /debug response only changes with the data, so it's built once per data version
+_debug_info_cache: dict[DataVersion, bytes] = {}
+
+
+@router.get("/debug", response_model=DebugInfoResponse)
+def get_debug_info(db: Session = Depends(get_db)) -> Response:
     """Return debug information about the availability of benchmark scores for servers.
 
     Returns vendor-level statistics (active priced servers split into evaluated vs
     missing), per-server details, and a list of all benchmark families.
     """
+    data_version = request_version.get() or session.version
+    content = _debug_info_cache.get(data_version)
+    if content is None:
+        debug_info = DebugInfoResponse.model_validate(_build_debug_info(db))
+        content = debug_info.model_dump_json().encode()
+        # keep only the latest version, older ones are no longer served
+        _debug_info_cache.clear()
+        _debug_info_cache[data_version] = content
+    return Response(content=content, media_type="application/json")
 
+
+def _build_debug_info(db: Session) -> dict:
+    # only the needed columns, as loading full Server objects is slow
     servers_query = (
-        select(Server, ServerExtra.min_price)
+        select(
+            Server.vendor_id,
+            Server.server_id,
+            Server.api_reference,
+            Server.status,
+            Server.cpu_flags,
+            ServerExtra.min_price,
+        )
         .join(
             ServerExtra,
             (Server.vendor_id == ServerExtra.vendor_id)
@@ -141,47 +164,32 @@ def get_debug_info(db: Session = Depends(get_db)) -> DebugInfoResponse:
     servers_data = db.exec(servers_query).all()
 
     servers = []
-    for server, min_price in servers_data:
+    for (
+        vendor_id,
+        server_id,
+        api_reference,
+        status,
+        cpu_flags,
+        min_price,
+    ) in servers_data:
         servers.append(
             {
-                "vendor_id": server.vendor_id,
-                "server_id": server.server_id,
-                "api_reference": server.api_reference,
-                "status": server.status if server.status else None,
-                "has_hw_info": bool(server.cpu_flags),
+                "vendor_id": vendor_id,
+                "server_id": server_id,
+                "api_reference": api_reference,
+                "status": status if status else None,
+                "has_hw_info": bool(cpu_flags),
                 "has_price": bool(min_price),
                 "has_benchmarks": False,
                 "benchmarks": {},
             }
         )
 
-    # group benchmark ids into families for higher level reporting
-    benchmark_family = case(
-        (
-            func.instr(BenchmarkScore.benchmark_id, ":") > 0,
-            func.substr(
-                BenchmarkScore.benchmark_id,
-                1,
-                func.instr(BenchmarkScore.benchmark_id, ":") - 1,
-            ),
-        ),
-        else_=BenchmarkScore.benchmark_id,
-    ).label("benchmark_family")
-
-    scores_query = (
-        select(
-            BenchmarkScore.vendor_id,
-            BenchmarkScore.server_id,
-            benchmark_family,
-        )
-        .where(BenchmarkScore.status == Status.ACTIVE)
-        .where(BenchmarkScore.score.isnot(None))
-        .group_by(
-            BenchmarkScore.vendor_id,
-            BenchmarkScore.server_id,
-            benchmark_family,
-        )
-        .order_by(benchmark_family)
+    # benchmark families with scores, precomputed when the database is loaded
+    scores_query = select(
+        ServerBenchmarkFamily.vendor_id,
+        ServerBenchmarkFamily.server_id,
+        ServerBenchmarkFamily.benchmark_family,
     )
     scores_data = db.exec(scores_query).all()
 
@@ -300,7 +308,9 @@ _BENCHMARK_CONFIG_VALUES_SQL = text("""
 """).bindparams(status=Status.ACTIVE.name, resource_type=ResourceType.SERVER.name)
 
 
-@router.get("/benchmark_score_stats", dependencies=[Depends(heavy_job_dep)])
+@router.get(
+    "/benchmark_score_stats", dependencies=[Depends(heavy_job_dep)], deprecated=True
+)
 def get_benchmark_score_stats(
     db: Session = Depends(get_db),
 ) -> List[BenchmarkScoreStatsItem]:
@@ -315,6 +325,8 @@ def get_benchmark_score_stats(
     Aggregation and histogram binning are done in SQL to avoid transferring
     millions of BenchmarkScore rows.
     Due to the complexity of the query, not using sqlalchemy markup.
+
+    Deprecated: this endpoint is getting slower as the data grows and will be removed.
     """
 
     benchmarks = db.exec(
