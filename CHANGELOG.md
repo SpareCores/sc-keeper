@@ -191,16 +191,6 @@ New features:
 - `/databases` benchmark filters (`benchmark_id`, by default `pgbench:heavy_read_only`,
   `benchmark_config`, `benchmark_score_min`, `benchmark_score_per_price_min`) and
   `selected_benchmark_score*` ordering (#90)
-
-Fixes:
-
-- `/benchmark_score_stats` counts server benchmark scores only, not database scores
-  (#91)
-
-## July 2026
-
-New features:
-
 - `/databases`, `/database/{vendor}/{database}`, `/database/{vendor}/{database}/prices`
   and `/database_storage_prices` endpoints for the managed database (DBaaS) data of
   `sparecores-crawler` (#89)
@@ -215,6 +205,11 @@ New features:
   cheapest HA row (#89)
 - `BestDatabasePriceAllocation` enum for the `best_price_allocation` parameter of
   `/databases`, without `SPOT_ONLY`, which the schema rejects (#89)
+
+Fixes:
+
+- `/benchmark_score_stats` counts server benchmark scores only, not database scores
+  (#91)
 
 ## June 2026
 
