@@ -415,7 +415,8 @@ New features:
 - `/storage_prices` endpoint with filters (#39)
 - `/traffic_prices` endpoint with monthly prices (#42)
 - Similar servers endpoint based on hardware specifications (#33, #35)
-- Server details v2 endpoints (#35)
+- `/v2/server/{vendor}/{server}`, `/server/{vendor}/{server}/prices` and
+  `/server/{vendor}/{server}/benchmarks` server details endpoints (#35)
 
 Improvements:
 
@@ -488,11 +489,11 @@ New features:
 
 - AI assistant endpoints for natural-language queries, via OpenAI
 - Table metadata endpoints for data exploration (#13)
-- Healthcheck endpoint with a database check
+- `/healthcheck` endpoint with a database check
 - Similar servers endpoints, by hardware specifications and by family
 - Currency parameter for server and price queries, with automatic conversion
 - Freetext search on server IDs and names (#23)
-- Compliance framework filter with multiple frameworks (#11)
+- `compliance_framework` filter with multiple frameworks (#11)
 - Country filter for regions (#14)
 - Optional total count, for faster queries (#11, #12)
 - Server filters: vendor, CPU, memory, storage, GPU, green energy, compliance frameworks
