@@ -438,22 +438,51 @@ class TestBenchmarkFilters:
 
     @pytest.mark.parametrize(
         "param",
-        ["benchmark_score_max", "benchmark_score_per_vcpu_min"],
+        [
+            "benchmark_score_min",
+            "benchmark_score_max",
+            "benchmark_score_per_price_min",
+            "benchmark_score_per_vcpu_min",
+        ],
     )
     @pytest.mark.parametrize("value", [0, 1])
     def test_benchmark_id_required(self, param, value):
         resp = client.get("/servers", params={param: value})
         assert resp.status_code == 400
 
-    def test_benchmark_score_per_vcpu_min_zero(self):
+    @pytest.mark.parametrize(
+        "param",
+        [
+            "benchmark_score_min",
+            "benchmark_score_per_price_min",
+            "benchmark_score_per_vcpu_min",
+        ],
+    )
+    def test_benchmark_score_min_zero(self, param):
         """Zero is a valid lower bound: drops servers without benchmark score."""
-        data, _ = get_servers(
-            benchmark_id=self.benchmark_id,
-            benchmark_score_per_vcpu_min=0,
-            limit=10000,
+        params = {"benchmark_id": self.benchmark_id, "limit": -1}
+        _, all_resp = get_servers(add_total_count_header=True, **params)
+        data, filtered = get_servers(
+            add_total_count_header=True, **{param: 0}, **params
         )
         assert data
         assert all(s["selected_benchmark_score"] is not None for s in data)
+        assert len(data) < len(all_resp.json())
+        assert int(filtered.headers["x-total-count"]) == len(data)
+
+    @pytest.mark.parametrize(
+        "param",
+        [
+            "benchmark_score_stressng_cpu_min",
+            "benchmark_score_per_price_stressng_cpu_min",
+        ],
+    )
+    def test_stressng_score_min_zero(self, param):
+        """Zero is a valid lower bound: drops servers without SCore."""
+        data, resp = get_servers(add_total_count_header=True, limit=-1, **{param: 0})
+        assert data
+        assert all(s["score"] is not None for s in data)
+        assert int(resp.headers["x-total-count"]) == len(data)
 
     def test_total_count_header(self):
         _, all_resp = get_servers(

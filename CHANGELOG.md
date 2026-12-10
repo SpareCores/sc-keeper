@@ -51,6 +51,15 @@ Improvements:
   following the IETF draft (e.g. `"default";q=300;w=60` and `"default";a=243;c=3`, one
   quota unit being one credit), all exposed to browsers via CORS (#137)
 
+Fixes:
+
+- A zero value of the `benchmark_score_min`, `benchmark_score_per_price_min`,
+  `benchmark_score_stressng_cpu_min` and `benchmark_score_per_price_stressng_cpu_min`
+  filters of `/servers` (the last two also of `/server_prices`), and of the
+  `benchmark_score_min`, `benchmark_score_per_price_min` and `continuous_backups_min`
+  filters of `/databases`, is applied instead of ignored, so it drops the servers and
+  databases without a value (#140)
+
 ## November 2026
 
 New features:

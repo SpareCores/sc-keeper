@@ -492,6 +492,13 @@ class TestFiltersAndPricing:
         assert data[0]["database_id"] == "db-large"
         assert data[0]["selected_benchmark_score_per_price"] == 2000
 
+    @pytest.mark.parametrize(
+        "param", ["benchmark_score_min", "benchmark_score_per_price_min"]
+    )
+    def test_benchmark_score_min_zero_is_not_ignored(self, seeded_client, param):
+        resp = seeded_client.get("/databases", params={param: 0})
+        assert resp.status_code == 400
+
     def test_storage_size_filter(self, seeded_client):
         data, _ = get_databases(seeded_client, storage_size=50)
         assert len(data) == 1
