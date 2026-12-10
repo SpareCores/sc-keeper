@@ -12,6 +12,8 @@ Breaking changes:
   types customers still run, such as prices, benchmark scores and descriptions; filter
   on `status` (`active` or `planned-for-retirement`) for the ones that can be ordered
   (#137)
+- `total_server_types` of `/stats` renamed to `total_servers`, to be consistent with
+  how the Spare Cores Navigator refers to server types everywhere else (#139)
 - `Server.hypervisor` field limited to `KVM`, `Xen`, `Nitro`, `Hyper-V` and the new
   `Bare metal` value instead of free text (e.g. `nitro` is now `Nitro` and `QEMU` is
   now `KVM`), so an empty value means unknown
@@ -24,6 +26,9 @@ New features:
   `GPU Accelerated`, `Burstable & Budget`), as listed in `categories` of
   `/server/{vendor}/{server}/descriptions`; servers without a description never match
   (#135)
+- `tables` parameter of `/stats` to count only the selected tables (e.g.
+  `tables=servers`), which is faster without the largest ones, `server_prices` and
+  `benchmark_scores`; all tables are counted by default (#139)
 
 Improvements:
 
@@ -31,6 +36,13 @@ Improvements:
   as the data grows and will be removed soon (#138)
 - `/debug` responds in milliseconds instead of about 5 seconds, as it is computed
   once per data update (#138)
+- `/stats` filtered by `vendor` is up to 7 times faster for the vendors with the most
+  benchmark scores (e.g. `azure` and `aws`) (#139)
+- `/stats` also counts storages, databases, database storages and their prices, and
+  the traffic and IPv4 prices (`total_storages`, `total_storage_prices`,
+  `total_traffic_prices`, `total_ipv4_prices`, `total_databases`,
+  `total_database_prices`, `total_database_storages` and
+  `total_database_storage_prices`), also selectable with `tables` (#139)
 - New `Server.bootable_storage_ids` field: the storages that can be the boot (OS) disk
   of the server, in the server responses and `/table/server/meta`
   ([`sparecores-crawler` v0.13.1](https://docs.sparecores.com/crawler/news#v0131-december-4-2026))

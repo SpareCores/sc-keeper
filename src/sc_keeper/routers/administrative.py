@@ -1,17 +1,26 @@
 from collections import defaultdict
+from enum import StrEnum
 from importlib.metadata import version
 from pathlib import Path
-from typing import List
+from typing import Annotated, List, Optional
 
-from fastapi import APIRouter, Depends, Response, Security
+from fastapi import APIRouter, Depends, Query, Response, Security
 from sc_crawler.table_fields import ResourceType
 from sc_crawler.tables import (
     Benchmark,
     BenchmarkScore,
+    Database,
+    DatabasePrice,
+    DatabaseStorage,
+    DatabaseStoragePrice,
+    Ipv4Price,
     Region,
     Server,
     ServerPrice,
     Status,
+    Storage,
+    StoragePrice,
+    TrafficPrice,
     Vendor,
     Zone,
 )
@@ -91,13 +100,47 @@ def me(user: User = Security(current_user)) -> User:
     return user
 
 
+# the tables counted by /stats, returned as total_<name>
+STATS_TABLES = {
+    "vendors": Vendor,
+    "regions": Region,
+    "zones": Zone,
+    "servers": Server,
+    "server_prices": ServerPrice,
+    "storages": Storage,
+    "storage_prices": StoragePrice,
+    "traffic_prices": TrafficPrice,
+    "ipv4_prices": Ipv4Price,
+    "databases": Database,
+    "database_prices": DatabasePrice,
+    "database_storages": DatabaseStorage,
+    "database_storage_prices": DatabaseStoragePrice,
+    "benchmark_scores": BenchmarkScore,
+}
+StatsTable = StrEnum("StatsTable", {name: name for name in STATS_TABLES})
+
+
 @router.get("/stats")
 def get_stats(
     vendor: options.vendor = None,
     only_active: options.only_active = False,
+    tables: Annotated[
+        Optional[List[StatsTable]],
+        Query(
+            description=(
+                "Tables to count, all of them by default. Counting fewer tables is "
+                "faster, especially without the largest ones, `server_prices` and "
+                "`benchmark_scores`."
+            )
+        ),
+    ] = None,
     db: Session = Depends(get_db),
 ) -> dict:
-    """Return counts of records in each table, optionally filtered by vendor and status."""
+    """Return counts of records in each table, optionally filtered by vendor and status.
+
+    Only the requested tables are counted and returned, e.g. `tables=servers`
+    returns `total_servers` only.
+    """
 
     def _count(table):
         """Execute count query with optional vendor and status filters."""
@@ -110,12 +153,9 @@ def get_stats(
         return db.exec(query).one()
 
     return {
-        "total_vendors": _count(Vendor),
-        "total_regions": _count(Region),
-        "total_zones": _count(Zone),
-        "total_server_types": _count(Server),
-        "total_server_prices": _count(ServerPrice),
-        "total_benchmark_scores": _count(BenchmarkScore),
+        f"total_{name}": _count(table)
+        for name, table in STATS_TABLES.items()
+        if not tables or name in tables
     }
 
 
