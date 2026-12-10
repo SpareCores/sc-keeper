@@ -19,6 +19,10 @@ Breaking changes:
   now `KVM`), so an empty value means unknown
   ([`sparecores-crawler` v0.13.0](https://docs.sparecores.com/crawler/news#v0130-december-1-2026))
   (#131)
+- A zero value of the `benchmark_score_min` or `benchmark_score_per_price_min` filter
+  of `/servers` and `/databases` without `benchmark_id` returns 400, like any other
+  value, instead of being ignored; leave the filter out to not filter by benchmark
+  score (#140)
 
 New features:
 

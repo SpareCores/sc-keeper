@@ -478,10 +478,15 @@ class TestBenchmarkFilters:
         ],
     )
     def test_stressng_score_min_zero(self, param):
-        """Zero is a valid lower bound: drops servers without SCore."""
+        """Zero is a valid lower bound: drops exactly the servers without SCore."""
+        all_data, _ = get_servers(limit=-1)
         data, resp = get_servers(add_total_count_header=True, limit=-1, **{param: 0})
-        assert data
-        assert all(s["score"] is not None for s in data)
+        expected = {
+            (s["vendor_id"], s["server_id"]) for s in all_data if s["score"] is not None
+        }
+        assert expected
+        assert len(expected) < len(all_data)
+        assert {(s["vendor_id"], s["server_id"]) for s in data} == expected
         assert int(resp.headers["x-total-count"]) == len(data)
 
     def test_total_count_header(self):
