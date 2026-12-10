@@ -5,8 +5,12 @@ from time import time
 
 import pytest
 from fastapi.testclient import TestClient
+from sc_crawler.table_fields import Status
+from sc_crawler.tables import Server
+from sqlmodel import func, select
 
 from sc_keeper.api import app
+from sc_keeper.database import get_db
 
 client = TestClient(app)
 
@@ -44,6 +48,37 @@ def test_debug():
     response = client.get("/debug")
     assert response.json() == data
     assert response.elapsed.total_seconds() < 0.1
+
+
+def test_stats():
+    def stats(**params):
+        response = client.get("/stats", params=params)
+        assert response.status_code == 200
+        return response.json()
+
+    everything = stats()
+    azure = stats(vendor="azure")
+    aws = stats(vendor="aws")
+    both = stats(vendor=["azure", "aws"])
+    azure_active = stats(vendor="azure", only_active=True)
+    assert azure["total_vendors"] == 1
+    for key, total in everything.items():
+        assert azure[key] + aws[key] == both[key] <= total
+        assert azure_active[key] <= azure[key]
+    assert azure["total_benchmark_scores"] > 0
+    # exact counts, so that broken status filters are caught too
+    db = next(get_db())
+    servers = select(func.count()).select_from(Server)
+    not_archived = db.exec(servers.where(Server.status != Status.ARCHIVED)).one()
+    assert everything["total_servers"] == not_archived < db.exec(servers).one()
+    azure_servers = servers.where(Server.vendor_id == "azure")
+    active = db.exec(azure_servers.where(Server.status == Status.ACTIVE)).one()
+    assert azure_active["total_servers"] == active < azure["total_servers"]
+    # only the requested tables are counted
+    subset = stats(vendor="azure", tables=["zones", "servers"])
+    assert subset == {k: azure[k] for k in ["total_zones", "total_servers"]}
+    response = client.get("/stats", params={"tables": "unknown"})
+    assert response.status_code == 422
 
 
 test_general_params = [
