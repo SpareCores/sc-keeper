@@ -141,7 +141,11 @@ responsibly.
 ## Authentication
 
 Authentication is optional for most exploratory use cases, but required for
-some endpoints, such as `/snapshot`.
+some endpoints, such as `/snapshot`. Without it, a request to `/servers`,
+`/databases`, the prices of a server or database, or similar servers can
+filter on one country (`countries`) and up to three regions (`regions` and
+`vendor_regions` together), returning a 400 response for more, and similar
+servers can't be searched by `benchmark_id` (401).
 
 Personal API keys are free and self-serve: sign up for an individual account
 at <https://sparecores.com>, then create a long-lived API key in your account

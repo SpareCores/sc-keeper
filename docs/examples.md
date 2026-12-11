@@ -22,7 +22,9 @@ curl -G https://keeper.sparecores.net/servers \
 Each server type comes with its specs, its lowest prices (`min_price`), and its
 benchmark scores, e.g. its SCore (`score`), the multi-core CPU speed, and its
 SCore per price (`score_per_price`). The results are sorted by `min_price` by
-default; set `order_by` and `order_dir` for another order.
+default; set `order_by` and `order_dir` for another order. Server types not
+benchmarked yet have no scores (`null`): `benchmark_score_stressng_cpu_min=1`
+keeps only the ones with an SCore.
 
 [`/servers`](https://docs.sparecores.com/api/reference/search-servers-servers-get)
 has filters for almost every column, such as `vendor`, `regions`, `gpu_min`
@@ -62,6 +64,28 @@ curl -G https://keeper.sparecores.net/servers \
 The API converts the prices of all vendors to the same currency, so you can
 compare vendors that price in USD and in EUR, which the
 [SQLite database](https://docs.sparecores.com/sqlite) alone can't.
+
+## Filter by location
+
+`countries` keeps only the prices of the regions in a country, so `min_price`
+is the lowest price there, e.g. in Germany:
+
+```shell
+curl -G https://keeper.sparecores.net/servers \
+  -d vcpus_min=8 \
+  -d memory_min=32 \
+  -d best_price_allocation=ONDEMAND_ONLY \
+  -d countries=DE \
+  -d limit=3
+```
+
+`vendor_regions` selects regions instead, e.g. `aws~eu-central-1`. Without an
+API key, a request can filter on one country and up to three regions (see
+[Authentication](https://docs.sparecores.com/api#authentication)): for a
+continent, e.g. Europe, send a request for each of its countries, listed with
+their continent by
+[`/table/country`](https://docs.sparecores.com/api/reference/table-country-table-country-get),
+or all of them in one request with an API key.
 
 ## Rank servers by a benchmark
 
@@ -142,7 +166,7 @@ curl https://keeper.sparecores.net/server/aws/t4g.2xlarge/similar_servers/score_
 
 The other methods are `family` (the other sizes of the same series),
 `specs`, `score`, and `benchmark_score` or `benchmark_score_per_price` with
-`benchmark_id`. See
+`benchmark_id`, which needs an API key. See
 [Get Similar Servers](https://docs.sparecores.com/api/reference/get-similar-servers-server-vendor-server-similar-servers-by-num-get).
 
 ## In Python
