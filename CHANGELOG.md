@@ -19,6 +19,10 @@ Breaking changes:
   now `KVM`), so an empty value means unknown
   ([`sparecores-crawler` v0.13.0](https://docs.sparecores.com/crawler/news#v0130-december-1-2026))
   (#131)
+- A zero value of the `benchmark_score_min` or `benchmark_score_per_price_min` filter
+  of `/servers` and `/databases` without `benchmark_id` returns 400, like any other
+  value, instead of being ignored; leave the filter out to not filter by benchmark
+  score (#140)
 
 New features:
 
@@ -50,6 +54,15 @@ Improvements:
   in seconds, and the same limits as `RateLimit-Policy` and `RateLimit` headers
   following the IETF draft (e.g. `"default";q=300;w=60` and `"default";a=243;c=3`, one
   quota unit being one credit), all exposed to browsers via CORS (#137)
+
+Fixes:
+
+- A zero value of the `benchmark_score_min`, `benchmark_score_per_price_min`,
+  `benchmark_score_stressng_cpu_min` and `benchmark_score_per_price_stressng_cpu_min`
+  filters of `/servers` (the last two also of `/server_prices`), and of the
+  `benchmark_score_min`, `benchmark_score_per_price_min` and `continuous_backups_min`
+  filters of `/databases`, is applied instead of ignored, so it drops the servers and
+  databases without a value (#140)
 
 ## November 2026
 

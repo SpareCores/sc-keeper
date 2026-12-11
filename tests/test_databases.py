@@ -73,6 +73,7 @@ def _make_database(
     storage_extra_min: int | None = 10,
     storage_extra_max: int | None = 10000,
     max_read_replicas: int = 5,
+    continuous_backups: int | None = None,
     security_features: list | None = None,
 ):
     return {
@@ -98,6 +99,7 @@ def _make_database(
         "ha_strategy": ha_strategy
         or [DatabaseHaStrategy.PASSIVE_STANDBY, DatabaseHaStrategy.NONE],
         "max_read_replicas": max_read_replicas,
+        "continuous_backups": continuous_backups,
         "connection_pool": True,
         "system_monitoring": True,
         "database_monitoring": True,
@@ -183,6 +185,7 @@ _DATABASES = [
         ha=[DatabaseHaLevel.MULTI_REGION, DatabaseHaLevel.MULTI_ZONE],
         ha_strategy=[DatabaseHaStrategy.MULTI_MASTER],
         max_read_replicas=15,
+        continuous_backups=7,
         storage_extra_min=10,
         storage_extra_max=10000,
         security_features=[
@@ -492,6 +495,13 @@ class TestFiltersAndPricing:
         assert data[0]["database_id"] == "db-large"
         assert data[0]["selected_benchmark_score_per_price"] == 2000
 
+    @pytest.mark.parametrize(
+        "param", ["benchmark_score_min", "benchmark_score_per_price_min"]
+    )
+    def test_benchmark_score_min_zero_is_not_ignored(self, seeded_client, param):
+        resp = seeded_client.get("/databases", params={param: 0})
+        assert resp.status_code == 400
+
     def test_storage_size_filter(self, seeded_client):
         data, _ = get_databases(seeded_client, storage_size=50)
         assert len(data) == 1
@@ -529,6 +539,16 @@ class TestFiltersAndPricing:
         data, _ = get_databases(seeded_client, max_read_replicas_min=10)
         assert len(data) == 1
         assert data[0]["database_id"] == "db-large"
+
+    @pytest.mark.parametrize("value", [0, 7])
+    def test_continuous_backups_min_filter(self, seeded_client, value):
+        # db-small has no continuous backups data, so even 0 leaves it out
+        data, _ = get_databases(seeded_client, continuous_backups_min=value)
+        assert [d["database_id"] for d in data] == ["db-large"]
+
+    def test_continuous_backups_min_above_all(self, seeded_client):
+        data, _ = get_databases(seeded_client, continuous_backups_min=8)
+        assert data == []
 
     def test_storage_extra_autosize_filter(self, seeded_client):
         data, _ = get_databases(seeded_client, storage_extra_autosize=True)

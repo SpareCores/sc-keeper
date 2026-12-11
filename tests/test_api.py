@@ -190,6 +190,31 @@ def test_server_prices_with_params(params, totals):
             assert int(response.headers["x-total-count"]) < count
 
 
+@pytest.mark.parametrize(
+    "param",
+    [
+        "benchmark_score_stressng_cpu_min",
+        "benchmark_score_per_price_stressng_cpu_min",
+    ],
+)
+def test_server_prices_stressng_score_min_zero(param):
+    """Zero is a valid lower bound: drops the prices of servers without SCore."""
+    params = {"vendor": ["hcloud"], "limit": -1, "add_total_count_header": True}
+
+    def price_key(p):
+        return (p["server_id"], p["region_id"], p["zone_id"], p["allocation"])
+
+    all_prices = client.get("/server_prices", params=params).json()
+    response = client.get("/server_prices", params=params | {param: 0})
+    assert response.status_code == 200
+    data = response.json()
+    expected = {price_key(p) for p in all_prices if p["server"]["score"] is not None}
+    assert expected
+    assert len(expected) < len(all_prices)
+    assert {price_key(p) for p in data} == expected
+    assert int(response.headers["x-total-count"]) == len(data)
+
+
 def test_server_prices_with_inactive():
     # only_active is True by default on /server_prices
     params = {"only_active": False}

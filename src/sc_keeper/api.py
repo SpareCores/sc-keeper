@@ -526,9 +526,9 @@ def search_servers(
     # extra lookups
     benchmark_query = gen_benchmark_query(benchmark_id, benchmark_config)
     benchmark_filtered = (
-        benchmark_score_min
+        benchmark_score_min is not None
         or benchmark_score_max is not None
-        or benchmark_score_per_price_min
+        or benchmark_score_per_price_min is not None
         or benchmark_score_per_vcpu_min is not None
     )
     if benchmark_filtered and not benchmark_id:
@@ -686,18 +686,18 @@ def search_servers(
         conditions.add(Server.cpu_l3_cache_total >= cpu_l3_cache_total_min * 1024)
     if hw_virt is not None:
         conditions.add(Server.hw_virt.is_(hw_virt))
-    if benchmark_score_stressng_cpu_min:
+    if benchmark_score_stressng_cpu_min is not None:
         conditions.add(ServerExtra.score > benchmark_score_stressng_cpu_min)
-    if benchmark_score_per_price_stressng_cpu_min:
+    if benchmark_score_per_price_stressng_cpu_min is not None:
         conditions.add(
             (ServerExtra.score / best_price_ref)
             > benchmark_score_per_price_stressng_cpu_min
         )
-    if benchmark_score_min:
+    if benchmark_score_min is not None:
         conditions.add(benchmark_query.c.benchmark_score >= benchmark_score_min)
     if benchmark_score_max is not None:
         conditions.add(benchmark_query.c.benchmark_score <= benchmark_score_max)
-    if benchmark_score_per_price_min:
+    if benchmark_score_per_price_min is not None:
         conditions.add(
             (benchmark_query.c.benchmark_score / best_price_ref)
             >= benchmark_score_per_price_min
@@ -877,9 +877,9 @@ def search_servers(
         if (
             only_active
             or only_orderable
-            or benchmark_score_stressng_cpu_min
-            or benchmark_score_per_price_stressng_cpu_min
-            or benchmark_score_per_price_min
+            or benchmark_score_stressng_cpu_min is not None
+            or benchmark_score_per_price_stressng_cpu_min is not None
+            or benchmark_score_per_price_min is not None
             or price_max is not None
             or best_price_allocation != BestPriceAllocation.ANY
             or (
@@ -1266,7 +1266,9 @@ def search_databases(
         if benchmark_id
         else None
     )
-    if (benchmark_score_min or benchmark_score_per_price_min) and not benchmark_id:
+    if (
+        benchmark_score_min is not None or benchmark_score_per_price_min is not None
+    ) and not benchmark_id:
         raise HTTPException(
             status_code=400,
             detail="benchmark_id is required when filtering by benchmark_score or benchmark_score_per_price",
@@ -1385,7 +1387,7 @@ def search_databases(
         conditions.add(Database.disk_encryption.is_(disk_encryption))
     if scheduled_backups is not None:
         conditions.add(Database.scheduled_backups.is_(scheduled_backups))
-    if continuous_backups_min:
+    if continuous_backups_min is not None:
         conditions.add(Database.continuous_backups >= continuous_backups_min)
     if connection_pool is not None:
         conditions.add(Database.connection_pool.is_(connection_pool))
@@ -1419,9 +1421,9 @@ def search_databases(
         conditions.add(Database.storage_size >= storage_size)
     if vendor:
         conditions.add(Database.vendor_id.in_(vendor))
-    if benchmark_score_min:
+    if benchmark_score_min is not None:
         conditions.add(benchmark_query.c.benchmark_score >= benchmark_score_min)
-    if benchmark_score_per_price_min:
+    if benchmark_score_per_price_min is not None:
         conditions.add(
             (benchmark_query.c.benchmark_score / best_price_ref)
             >= benchmark_score_per_price_min
@@ -1488,7 +1490,7 @@ def search_databases(
         if (
             only_active
             or only_orderable
-            or benchmark_score_per_price_min
+            or benchmark_score_per_price_min is not None
             or order_by
             in [
                 "min_price",
@@ -1503,7 +1505,9 @@ def search_databases(
                 & (Database.database_id == DatabaseExtra.database_id),
                 isouter=True,
             )
-        if (benchmark_score_min or benchmark_score_per_price_min) or (
+        if (
+            benchmark_score_min is not None or benchmark_score_per_price_min is not None
+        ) or (
             order_by
             in ["selected_benchmark_score", "selected_benchmark_score_per_price"]
         ):
@@ -1823,9 +1827,9 @@ def search_server_prices(
     if hw_virt is not None:
         joins.add(ServerPrice.server)
         conditions.add(Server.hw_virt.is_(hw_virt))
-    if benchmark_score_stressng_cpu_min:
+    if benchmark_score_stressng_cpu_min is not None:
         conditions.add(ServerExtra.score > benchmark_score_stressng_cpu_min)
-    if benchmark_score_per_price_stressng_cpu_min:
+    if benchmark_score_per_price_stressng_cpu_min is not None:
         # needs special handling in filtering
         pass
     if memory_min:
@@ -1881,8 +1885,8 @@ def search_server_prices(
         for j in joins:
             query = query.join(j)
         if (
-            benchmark_score_stressng_cpu_min
-            or benchmark_score_per_price_stressng_cpu_min
+            benchmark_score_stressng_cpu_min is not None
+            or benchmark_score_per_price_stressng_cpu_min is not None
             or order_by in ["score", "score_per_price"]
         ):
             query = query.join(
@@ -1898,7 +1902,7 @@ def search_server_prices(
             )
         for condition in conditions:
             query = query.where(condition)
-        if benchmark_score_per_price_stressng_cpu_min:
+        if benchmark_score_per_price_stressng_cpu_min is not None:
             query = query.where(ServerExtra.score.isnot(None)).where(
                 ServerExtra.score / ServerPrice.price
                 > benchmark_score_per_price_stressng_cpu_min
@@ -1926,7 +1930,7 @@ def search_server_prices(
 
     for condition in conditions:
         query = query.where(condition)
-    if benchmark_score_per_price_stressng_cpu_min:
+    if benchmark_score_per_price_stressng_cpu_min is not None:
         query = query.where(ServerExtra.score.isnot(None)).where(
             ServerExtra.score / ServerPrice.price
             > benchmark_score_per_price_stressng_cpu_min
