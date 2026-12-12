@@ -54,10 +54,11 @@ Improvements:
   in seconds, and the same limits as `RateLimit-Policy` and `RateLimit` headers
   following the IETF draft (e.g. `"default";q=300;w=60` and `"default";a=243;c=3`, one
   quota unit being one credit), all exposed to browsers via CORS (#137)
-- `regions` filter (`region` of `/table/server_prices` and `/table/database_price`)
-  marked as deprecated in the API docs, as region IDs are not unique across vendors:
-  use `vendor_regions` instead, which names the vendor too, e.g. `aws~eu-central-1`
-  (#141)
+- `regions` filter of `/servers`, `/databases`, `/server_prices`, `/storage_prices`,
+  `/database_storage_prices` and `/traffic_prices` (`region` of `/table/server_prices`
+  and `/table/database_price`) marked as deprecated in the API docs, as region IDs are
+  not unique across vendors: use `vendor_regions` instead, which names the vendor too,
+  e.g. `aws~eu-central-1` (#141)
 
 Fixes:
 

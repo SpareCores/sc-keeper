@@ -68,10 +68,8 @@ compare vendors that price in USD and in EUR, which the
 ## Filter by location
 
 `countries` keeps only the prices of the regions in a country, so `min_price`
-is the lowest price there, e.g. in Germany. Sorted by a price, such as the
-default `min_price`, the results have only the server types with a price
-there; sorted by another column, e.g. `order_by=vcpus`, they also have the
-others, with their lowest price anywhere:
+is the lowest price there, e.g. in Germany, and the results have only the
+server types with a price there:
 
 ```shell
 curl -G https://keeper.sparecores.net/servers \
@@ -81,6 +79,10 @@ curl -G https://keeper.sparecores.net/servers \
   -d countries=DE \
   -d limit=3
 ```
+
+To also list the others, with their lowest price anywhere (or none), set
+`only_orderable=false`, keep the default `best_price_allocation=ANY`, and sort
+by a column that doesn't use the price, e.g. `order_by=vcpus`.
 
 `vendor_regions` selects regions instead, e.g. `aws~eu-central-1`. Without an
 API key, a request can filter on one country and up to three regions (see
