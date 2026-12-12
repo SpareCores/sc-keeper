@@ -23,11 +23,11 @@ Each server type comes with its specs, its lowest prices (`min_price`), and its
 benchmark scores, e.g. its SCore (`score`), the multi-core CPU speed, and its
 SCore per price (`score_per_price`). The results are sorted by `min_price` by
 default; set `order_by` and `order_dir` for another order. Server types not
-benchmarked yet have no scores (`null`): `benchmark_score_stressng_cpu_min=1`
+benchmarked yet have no scores (`null`): `benchmark_score_stressng_cpu_min=0`
 keeps only the ones with an SCore.
 
 [`/servers`](https://docs.sparecores.com/api/reference/search-servers-servers-get)
-has filters for almost every column, such as `vendor`, `regions`, `gpu_min`
+has filters for almost every column, such as `vendor`, `vendor_regions`, `gpu_min`
 or `price_max`.
 
 ## Page through the results
@@ -68,7 +68,10 @@ compare vendors that price in USD and in EUR, which the
 ## Filter by location
 
 `countries` keeps only the prices of the regions in a country, so `min_price`
-is the lowest price there, e.g. in Germany:
+is the lowest price there, e.g. in Germany. Sorted by a price, such as the
+default `min_price`, the results have only the server types with a price
+there; sorted by another column, e.g. `order_by=vcpus`, they also have the
+others, with their lowest price anywhere:
 
 ```shell
 curl -G https://keeper.sparecores.net/servers \
