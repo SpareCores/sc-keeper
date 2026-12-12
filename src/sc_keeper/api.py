@@ -158,6 +158,7 @@ example_data = {
     ).all(),
 }
 db.close()
+del db
 
 Benchmark.model_config["json_schema_extra"] = {
     "examples": [example_data["benchmark"].model_dump()]
