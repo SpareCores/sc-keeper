@@ -38,6 +38,14 @@ class DataVersion:
     """The engine of the loaded file, swapped together with the version, so a single
     read gives a matching hash and engine."""
 
+    @property
+    def cache_key(self) -> tuple[Optional[str], Optional[datetime]]:
+        """The version without its engine, for keying caches of per-version results.
+
+        Keying by the version itself would keep the previous engine (and its compiled
+        statement cache) alive until the cache is next updated."""
+        return (self.hash, self.published_at)
+
 
 def read_published_at(conn) -> Optional[datetime]:
     """Read the publication time of an sc-data file from its `_metadata` table."""

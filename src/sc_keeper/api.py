@@ -47,7 +47,7 @@ from .data_version import (
     DATA_PUBLISHED_AT_HEADER,
     DataVersionMiddleware,
 )
-from .database import DataVersion, get_db, request_version, session
+from .database import get_db, request_version, session
 from .helpers import (
     _MONTHLY_PRICE_NDIGITS,
     _PRICE_NDIGITS,
@@ -2494,7 +2494,7 @@ def search_traffic_prices(
 
 # the /benchmark_configs response only changes with the data, so it's built once per
 # data version: it scans all active benchmark scores
-_benchmark_configs_cache: dict[DataVersion, list[dict]] = {}
+_benchmark_configs_cache: dict[tuple, list[dict]] = {}
 
 
 @app.get("/benchmark_configs", tags=["Query Resources"])
@@ -2510,7 +2510,7 @@ def search_benchmark_configs(
     `benchmark_config` parameters of `/servers` and `/databases` to filter or
     sort by a benchmark score.
     """
-    data_version = request_version.get() or session.version
+    data_version = (request_version.get() or session.version).cache_key
     configs = _benchmark_configs_cache.get(data_version)
     if configs is None:
         query = (

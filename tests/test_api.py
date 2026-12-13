@@ -7,10 +7,12 @@ import pytest
 from fastapi.testclient import TestClient
 from sc_crawler.table_fields import Status
 from sc_crawler.tables import Server
+from sqlalchemy.engine import Engine
 from sqlmodel import func, select
 
+from sc_keeper import api
 from sc_keeper.api import app
-from sc_keeper.database import get_db
+from sc_keeper.database import DataVersion, get_db, session
 
 client = TestClient(app)
 
@@ -65,6 +67,20 @@ def test_benchmark_configs():
     response = client.get("/benchmark_configs")
     assert response.json() == data
     assert response.elapsed.total_seconds() < 0.1
+
+
+def test_benchmark_configs_cache_per_data_version(monkeypatch):
+    client.get("/benchmark_configs")
+    current = session.version
+    assert list(api._benchmark_configs_cache) == [current.cache_key]
+    # a new data version (on the same file) is served from a new cache entry
+    new = DataVersion(hash="another", published_at=None, engine=current.engine)
+    monkeypatch.setattr(session, "version", new)
+    response = client.get("/benchmark_configs")
+    assert response.status_code == 200
+    assert list(api._benchmark_configs_cache) == [new.cache_key]
+    # keyed without the engine, so the cache never keeps an engine alive
+    assert not any(isinstance(part, Engine) for part in new.cache_key)
 
 
 def test_stats():
