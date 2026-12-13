@@ -50,6 +50,23 @@ def test_debug():
     assert response.elapsed.total_seconds() < 0.1
 
 
+def test_benchmark_configs():
+    response = client.get("/benchmark_configs")
+    assert response.status_code == 200
+    data = response.json()
+    benchmark_ids = {item["benchmark_id"] for item in data}
+    assert {"stress_ng:best1", "stress_ng:bestn"} <= benchmark_ids
+    # only the best* scores from the stress-ng benchmarks
+    assert not any(
+        b.startswith("stress_ng:") and not b.startswith("stress_ng:best")
+        for b in benchmark_ids
+    )
+    # built once per data version, then served from memory
+    response = client.get("/benchmark_configs")
+    assert response.json() == data
+    assert response.elapsed.total_seconds() < 0.1
+
+
 def test_stats():
     def stats(**params):
         response = client.get("/stats", params=params)
