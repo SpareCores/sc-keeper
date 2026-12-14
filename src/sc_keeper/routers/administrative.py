@@ -30,7 +30,7 @@ from .. import parameters as options
 from .. import snapshots
 from ..auth import User, current_user
 from ..data_version import format_published_at
-from ..database import DataVersion, get_db, request_version, session
+from ..database import get_db, request_version, session
 from ..helpers import not_archived
 from ..limits import heavy_job_dep
 from ..references import (
@@ -160,7 +160,7 @@ def get_stats(
 
 
 # the /debug response only changes with the data, so it's built once per data version
-_debug_info_cache: dict[DataVersion, bytes] = {}
+_debug_info_cache: dict[tuple, bytes] = {}
 
 
 @router.get("/debug", response_model=DebugInfoResponse)
@@ -170,7 +170,7 @@ def get_debug_info(db: Session = Depends(get_db)) -> Response:
     Returns vendor-level statistics (active priced servers split into evaluated vs
     missing), per-server details, and a list of all benchmark families.
     """
-    data_version = request_version.get() or session.version
+    data_version = (request_version.get() or session.version).cache_key
     content = _debug_info_cache.get(data_version)
     if content is None:
         debug_info = DebugInfoResponse.model_validate(_build_debug_info(db))
