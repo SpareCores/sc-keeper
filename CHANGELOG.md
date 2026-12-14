@@ -40,6 +40,8 @@ Improvements:
   as the data grows and will be removed soon (#138)
 - `/debug` responds in milliseconds instead of about 5 seconds, as it is computed
   once per data update (#138)
+- `/benchmark_configs` responds in milliseconds instead of seconds (up to minutes
+  under load), as it is computed once per data update (#142)
 - `/stats` filtered by `vendor` is up to 7 times faster for the vendors with the most
   benchmark scores (e.g. `azure` and `aws`) (#139)
 - `/stats` also counts storages, databases, database storages and their prices, and

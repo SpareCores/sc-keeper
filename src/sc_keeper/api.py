@@ -47,7 +47,7 @@ from .data_version import (
     DATA_PUBLISHED_AT_HEADER,
     DataVersionMiddleware,
 )
-from .database import get_db, session
+from .database import get_db, request_version, session
 from .helpers import (
     _MONTHLY_PRICE_NDIGITS,
     _PRICE_NDIGITS,
@@ -2493,6 +2493,11 @@ def search_traffic_prices(
     return prices
 
 
+# the /benchmark_configs response only changes with the data, so it's built once per
+# data version: it scans all active benchmark scores
+_benchmark_configs_cache: dict[tuple, list[dict]] = {}
+
+
 @app.get("/benchmark_configs", tags=["Query Resources"])
 def search_benchmark_configs(
     db: Session = Depends(get_db),
@@ -2506,27 +2511,34 @@ def search_benchmark_configs(
     `benchmark_config` parameters of `/servers` and `/databases` to filter or
     sort by a benchmark score.
     """
-    query = (
-        select(
-            BenchmarkScore.benchmark_id,
-            Benchmark.category,
-            Benchmark.subcategory,
-            func.cast(BenchmarkScore.config, String),
+    data_version = (request_version.get() or session.version).cache_key
+    configs = _benchmark_configs_cache.get(data_version)
+    if configs is None:
+        query = (
+            select(
+                BenchmarkScore.benchmark_id,
+                Benchmark.category,
+                Benchmark.subcategory,
+                func.cast(BenchmarkScore.config, String),
+            )
+            .distinct()
+            .join(Benchmark)
+            .where(BenchmarkScore.status == Status.ACTIVE)
+            # need only stress_ng:best* from stress-ng category
+            .where(
+                (Benchmark.category != "stress-ng")
+                | BenchmarkScore.benchmark_id.startswith("stress_ng:best")
+            )
         )
-        .distinct()
-        .join(Benchmark)
-        .where(BenchmarkScore.status == Status.ACTIVE)
-        # need only stress_ng:best* from stress-ng category
-        .where(
-            (Benchmark.category != "stress-ng")
-            | BenchmarkScore.benchmark_id.startswith("stress_ng:best")
-        )
-    )
-    results = db.exec(query).all()
+        results = db.exec(query).all()
 
-    for i, result in enumerate(results):
-        result = result._asdict()
-        result["original_order"] = i
-        results[i] = result
+        for i, result in enumerate(results):
+            result = result._asdict()
+            result["original_order"] = i
+            results[i] = result
 
-    return sorted(results, key=get_sort_key_for_benchmark_configs)
+        configs = sorted(results, key=get_sort_key_for_benchmark_configs)
+        # keep only the latest version, older ones are no longer served
+        _benchmark_configs_cache.clear()
+        _benchmark_configs_cache[data_version] = configs
+    return configs
