@@ -200,6 +200,7 @@ with session.sessionmaker as db:
             ).all()
         },
     )
+del db
 
 
 class HealthcheckResponse(BaseModel):
