@@ -96,9 +96,10 @@ def test_gzip_header_carries_published_at(hash_dir):
 
 
 def test_columns_and_enum_values(hash_dir):
-    """R8: every column except observed_at; R12: enums by value; R6: available only."""
+    """R8: every column except observed_at and content_hash; R12: enums by value; R6: available only."""
     doc = _read(hash_dir, "server/aws")
     assert "observed_at" not in doc
+    assert "content_hash" not in doc
     assert "status" in doc and "vcpus" in doc
     assert set(doc["status"]) <= {s.value for s in snapshots.RESOURCE_STATUSES}
     assert set(_read(hash_dir, "region/aws")["status"]) <= {
