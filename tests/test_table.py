@@ -168,9 +168,19 @@ def test_table_database_price(client_with_auth):
     assert response.status_code == 400
 
 
+def test_table_server_select_hides_content_hash():
+    """content_hash is used only by the crawler, so it can't be selected."""
+    response = client.get("/table/server/select", params={"columns": ["content_hash"]})
+    assert response.status_code == 422
+    response = client.get("/table/server/select")
+    assert "content_hash" not in response.json()[0]
+
+
 def test_all_server_columns_have_category():
     """Every Server column must map to a metadata category (regression guard)."""
-    for column in Server.model_fields:
+    for column, field in Server.model_fields.items():
+        if field.exclude:
+            continue
         assert column in Server.get_columns()["all"]
         assert _get_category(column) in VALID_CATEGORIES
 
@@ -183,7 +193,10 @@ def test_table_server_meta():
     data = response.json()
     assert data["table"]["name"] == Server.get_table_name()
     assert data["table"]["description"]
-    assert len(data["fields"]) == len(Server.model_fields)
+    # e.g. content_hash, used only by the crawler, is left out
+    shown = [k for k, v in Server.model_fields.items() if not v.exclude]
+    assert [field["id"] for field in data["fields"]] == shown
+    assert "content_hash" not in shown
     for field in data["fields"]:
         assert field["id"] in Server.model_fields
         assert field["name"]

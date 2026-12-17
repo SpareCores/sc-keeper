@@ -3,7 +3,7 @@
 Every route serves a columnar JSON file built in advance, gzipped, including the
 available records (active or planned for retirement, whose references are kept too;
 servers and databases with every status except archived), without the `observed_at`
-timestamp.
+timestamp and the `content_hash` the crawler uses to detect changes.
 """
 
 import gzip
@@ -310,8 +310,8 @@ def _contents(prices: bool = False) -> str:
         "such as prices, benchmark scores and descriptions. Rows that reference an "
         "inactive or retired record of these tables are left out too (e.g. the prices "
         "in an inactive zone).",
-        "- Every column of the table except `observed_at`: the hash already identifies "
-        "the data version. For per-row timestamps, use `/table/*`.",
+        "- Every column of the table except `observed_at` and `content_hash`: the hash "
+        "already identifies the data version. For per-row timestamps, use `/table/*`.",
     ]
     if prices:
         lines.append(

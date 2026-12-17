@@ -318,7 +318,12 @@ SnapshotManifest.model_config["json_schema_extra"] = {
 
 ServerColumns = StrEnum(
     "ServerColumns",
-    {col: col for col in Server.get_columns()["all"]},
+    {
+        col: col
+        for col in Server.get_columns()["all"]
+        # e.g. content_hash, used only by the crawler to detect changes
+        if not Server.model_fields[col].exclude
+    },
 )
 
 

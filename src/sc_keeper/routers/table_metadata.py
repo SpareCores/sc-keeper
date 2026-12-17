@@ -124,5 +124,7 @@ def table_metadata_server(db: Session = Depends(get_db)) -> ServerTableMetaData:
             "unit": _get_unit(k),
         }
         for k, v in Server.model_fields.items()
+        # e.g. content_hash, used only by the crawler to detect changes
+        if not v.exclude
     ]
     return {"table": table, "fields": fields}

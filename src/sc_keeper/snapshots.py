@@ -84,7 +84,7 @@ AVAILABLE_STATUSES = (Status.ACTIVE, Status.PLANNED_FOR_RETIREMENT)
 RESOURCE_TABLES = {Server.__table__.name, Database.__table__.name}
 RESOURCE_STATUSES = tuple(s for s in Status if s != Status.ARCHIVED)
 # R8: every column except these
-EXCLUDED_COLUMNS = {"observed_at"}
+EXCLUDED_COLUMNS = {"observed_at", "content_hash"}
 # R9: prices converted to USD
 PRICE_TABLES = {
     "server_price",
