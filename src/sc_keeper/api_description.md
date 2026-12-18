@@ -55,8 +55,8 @@ reproducible, and self-hostable:
 - Raw hardware inspection and performance benchmarking logs:
   <https://github.com/SpareCores/sc-inspector-data>
 
-Source code is licensed under **MPL-2.0**, raw data records under
-**CC-BY-SA-4.0**, compiled SQLite database under **BSL 1.1**.
+Source code is licensed under **MPL 2.0**, raw data records under
+**CC BY-SA 4.0**, compiled SQLite database under **BSL 1.1**.
 
 ## Caching
 
