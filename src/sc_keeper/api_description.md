@@ -6,7 +6,8 @@ It is designed for FinOps engineers, data scientists, and platform teams,
 who prefer working with empirical and structured data rather than vendor
 heuristics.
 
-For more details, see <https://sparecores.com/about/navigator>.
+For an overview of the Navigator, its data and licenses, see
+<https://docs.sparecores.com/overview>.
 
 If you prefer to explore the data visually before integrating the API, the
 web interface exposes the same underlying dataset at
