@@ -343,22 +343,21 @@ class WorkloadProfiles:
         for benchmark_id in ids:
             score = scores[benchmark_id][0]
             benchmark = meta[benchmark_id]
-            # the breakdown labels its components, the benchmark source names them
+            # the label of a component names its benchmark and config, e.g. "Redis
+            # RPS (pipeline=1, SET)"; its benchmark (for the unit) is in the source
             component_ids = {
                 c.label: c.benchmark_id
                 for c in getattr(benchmark.source, "components", None) or []
             }
             rows = []
             for c in (score.get("score_breakdown") or {}).get("components", []):
-                component_id = component_ids.get(c.get("label"))
-                component = meta.get(component_id)
+                component = meta.get(component_ids.get(c.get("label")))
                 unit = short_unit(component.unit) if component else ""
                 if c.get("higher_is_better") is False:
                     unit = (unit + " (lower is better)").strip()
                 rows.append(
                     [
                         c.get("label") or "-",
-                        f"`{component_id}`" if component_id else "-",
                         unit or "-",
                         number(c.get("raw")),
                         number(c.get("reference")),
@@ -377,7 +376,6 @@ class WorkloadProfiles:
                 table(
                     [
                         "Component",
-                        "Benchmark",
                         "Unit",
                         "Raw",
                         "Reference",
