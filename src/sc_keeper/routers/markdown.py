@@ -1,8 +1,9 @@
 """Markdown copies of the sparecores.com data pages, under `/md` + the page's path.
 
-sparecores.com forwards its `.md` URLs here, e.g. `/server/aws/m7g.large.md` to
-`/md/server/aws/m7g.large.md`. The server and database search tables
-(`/md/servers.md`, `/md/databases.md`) are defined next to the searches in `api.py`.
+sparecores.com forwards its `.md` URLs here without the suffix, e.g.
+`/server/aws/m7g.large.md` to `/md/server/aws/m7g.large`. The server and database
+search tables (`/md/servers`, `/md/databases`) are defined next to the searches in
+`api.py`.
 """
 
 from collections import Counter
@@ -139,7 +140,7 @@ def databases_table(
     return database_table(databases, peak_scores, with_vendor=with_vendor)
 
 
-@router.get("/server/{vendor}/{server}.md", response_class=MarkdownResponse)
+@router.get("/server/{vendor}/{server}", response_class=MarkdownResponse)
 def server_markdown(
     request: Request,
     vendor: Annotated[str, Path(description="Vendor ID.")],
@@ -158,7 +159,7 @@ def server_markdown(
     return markdown_response(text, page_url("server", vendor, s["api_reference"]))
 
 
-@router.get("/database/{vendor}/{database}.md", response_class=MarkdownResponse)
+@router.get("/database/{vendor}/{database}", response_class=MarkdownResponse)
 def database_markdown(
     request: Request,
     vendor: Annotated[str, Path(description="Vendor ID.")],
@@ -176,7 +177,7 @@ def database_markdown(
 
 
 @router.get(
-    "/vendors/{vendor}.md",
+    "/vendors/{vendor}",
     response_class=MarkdownResponse,
     dependencies=[Depends(heavy_job_dep)],
 )
@@ -239,7 +240,7 @@ def _resolve(ids: list[str], kind: str, lookup) -> list[tuple[str, str]]:
 
 
 @router.get(
-    "/servers/compare.md",
+    "/servers/compare",
     response_class=MarkdownResponse,
     dependencies=[Depends(heavy_job_dep)],
 )
@@ -272,7 +273,7 @@ def compare_servers_markdown(
 
 
 @router.get(
-    "/databases/compare.md",
+    "/databases/compare",
     response_class=MarkdownResponse,
     dependencies=[Depends(heavy_job_dep)],
 )

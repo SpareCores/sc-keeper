@@ -1770,7 +1770,7 @@ def _markdown_list_note(count: int, limit: int, page) -> str:
 
 
 @app.get(
-    "/md/servers.md",
+    "/md/servers",
     tags=["Markdown"],
     response_class=routers.markdown.MarkdownResponse,
     dependencies=[Depends(check_markdown_list_limit), Depends(heavy_job_dep)],
@@ -1790,7 +1790,7 @@ def search_servers_markdown(
 
 
 @app.get(
-    "/md/databases.md",
+    "/md/databases",
     tags=["Markdown"],
     response_class=routers.markdown.MarkdownResponse,
     dependencies=[Depends(check_markdown_list_limit), Depends(heavy_job_dep)],

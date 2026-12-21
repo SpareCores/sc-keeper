@@ -340,10 +340,10 @@ per hash into `SNAPSHOT_DIR` and shared between instances through S3
 ## Markdown Pages
 
 `/md` + a sparecores.com path serves the Markdown copy of that page (sparecores.com
-forwards its `.md` URLs here). `routers/markdown.py` collects the data with the
+forwards its `.md` URLs here, without the suffix). `routers/markdown.py` collects the data with the
 existing route functions (`get_server_details()` in `routers/server.py` and
 `get_database_details()` in `routers/database.py`, also used by the FAQ endpoint);
-`/md/servers.md` and `/md/databases.md` are in `api.py`, as they depend on the search
+`/md/servers` and `/md/databases` are in `api.py`, as they depend on the search
 functions. The `markdown/` package only renders: numbers with significant digits
 (`format.number`, `format.price`), aligned tables (`format.table`), and the benchmark
 sections laid out by `BENCHMARK_SECTIONS` in `markdown/benchmark_tables.py`.

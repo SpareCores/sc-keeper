@@ -31,7 +31,7 @@ from sc_keeper.markdown.format import MAX_WIDTH, escape, front_matter, table
 
 client = TestClient(app)
 
-SERVER = "/md/server/aws/m7g.2xlarge.md"
+SERVER = "/md/server/aws/m7g.2xlarge"
 
 
 def _first(query):
@@ -151,10 +151,8 @@ def test_server_page_by_api_reference_and_id_is_the_same():
             Server.server_id != Server.api_reference, Server.status == Status.ACTIVE
         )
     )
-    by_id = client.get(f"/md/server/{server.vendor_id}/{server.server_id}.md")
-    by_reference = client.get(
-        f"/md/server/{server.vendor_id}/{server.api_reference}.md"
-    )
+    by_id = client.get(f"/md/server/{server.vendor_id}/{server.server_id}")
+    by_reference = client.get(f"/md/server/{server.vendor_id}/{server.api_reference}")
     assert by_id.status_code == by_reference.status_code == 200
     assert by_id.text == by_reference.text
     assert (
@@ -164,7 +162,7 @@ def test_server_page_by_api_reference_and_id_is_the_same():
 
 def test_inactive_server_page_shows_last_known_prices():
     server = _first(select(Server).where(Server.status == Status.INACTIVE))
-    response = client.get(f"/md/server/{server.vendor_id}/{server.api_reference}.md")
+    response = client.get(f"/md/server/{server.vendor_id}/{server.api_reference}")
     assert response.status_code == 200
     assert "not available to order" in response.text
 
@@ -196,7 +194,7 @@ def test_server_without_active_prices_is_not_available():
 
 
 def test_unknown_server_is_plain_text_404():
-    response = client.get("/md/server/aws/no-such-server.md")
+    response = client.get("/md/server/aws/no-such-server")
     assert response.status_code == 404
     assert response.headers["content-type"].startswith("text/plain")
     assert response.text == "Server not found"
@@ -272,9 +270,7 @@ def test_database_page():
             .where(Database.status == Status.ACTIVE)
             .limit(1)
         ).first()
-    response = client.get(
-        f"/md/database/{database.vendor_id}/{database.api_reference}.md"
-    )
+    response = client.get(f"/md/database/{database.vendor_id}/{database.api_reference}")
     assert response.status_code == 200
     assert response.headers["link"].endswith('rel="canonical"')
     headings = re.findall(r"^## (.+)$", response.text, re.MULTILINE)
@@ -296,18 +292,18 @@ def test_database_prices_only_active():
 
 
 def test_vendor_page():
-    response = client.get("/md/vendors/hcloud.md")
+    response = client.get("/md/vendors/hcloud")
     assert response.status_code == 200
     text = response.text
     assert text.startswith("---\ntitle: ")
     assert re.search(r"^## Regions \(\d+\)$", text, re.MULTILINE)
     assert re.search(r"^## Servers \(\d+\)$", text, re.MULTILINE)
     assert "https://sparecores.com/server/hcloud/" in text
-    assert client.get("/md/vendors/no-such-vendor.md").status_code == 404
+    assert client.get("/md/vendors/no-such-vendor").status_code == 404
 
 
 def test_server_list():
-    response = client.get("/md/servers.md", params={"vcpus_min": 64, "limit": 5})
+    response = client.get("/md/servers", params={"vcpus_min": 64, "limit": 5})
     assert response.status_code == 200
     rows = [line for line in response.text.splitlines() if line.startswith("| ")][2:]
     assert len(rows) == 5
@@ -318,11 +314,11 @@ def test_server_list():
     )
     assert len({row.rindex("| https://") for row in rows}) == 1
     assert response.text.startswith("Showing 5 items")
-    assert client.get("/md/servers.md", params={"limit": -1}).status_code == 422
+    assert client.get("/md/servers", params={"limit": -1}).status_code == 422
 
 
 def test_database_list():
-    response = client.get("/md/databases.md", params={"limit": 3})
+    response = client.get("/md/databases", params={"limit": 3})
     assert response.status_code == 200
     rows = [line for line in response.text.splitlines() if line.startswith("| ")][2:]
     assert len(rows) == 3
@@ -336,7 +332,7 @@ def test_database_list():
 
 def test_compare_servers():
     response = client.get(
-        "/md/servers/compare.md",
+        "/md/servers/compare",
         params={"server": ["aws/m7g.2xlarge", "aws/m7g.xlarge", "aws/m7g.2xlarge"]},
     )
     assert response.status_code == 200
@@ -354,7 +350,7 @@ def test_compare_servers():
 
 def test_compare_servers_errors():
     unknown = client.get(
-        "/md/servers/compare.md", params={"server": ["aws/m7g.2xlarge", "aws/nope"]}
+        "/md/servers/compare", params={"server": ["aws/m7g.2xlarge", "aws/nope"]}
     )
     assert unknown.status_code == 404
     assert unknown.text == "Unknown server(s): aws/nope"
@@ -363,12 +359,12 @@ def test_compare_servers_errors():
             select(Server).where(Server.vendor_id == "aws").limit(11)
         ).all()
     too_many = client.get(
-        "/md/servers/compare.md",
+        "/md/servers/compare",
         params={"server": [f"aws/{s.server_id}" for s in servers]},
     )
     assert too_many.status_code == 422
     assert too_many.headers["content-type"].startswith("text/plain")
-    assert client.get("/md/servers/compare.md").status_code == 422
+    assert client.get("/md/servers/compare").status_code == 422
 
 
 def test_compare_databases():
@@ -380,7 +376,7 @@ def test_compare_databases():
             .limit(2)
         ).all()
     response = client.get(
-        "/md/databases/compare.md",
+        "/md/databases/compare",
         params={"database": [f"aws/{d.api_reference}" for d in databases]},
     )
     assert response.status_code == 200
@@ -391,11 +387,11 @@ def test_compare_databases():
     "path,cost",
     [
         (SERVER, 3),
-        ("/md/database/aws/x.md", 3),
-        ("/md/vendors/aws.md", 5),
-        ("/md/servers.md", 5),
-        ("/md/servers/compare.md", 10),
-        ("/md/databases/compare.md", 10),
+        ("/md/database/aws/x", 3),
+        ("/md/vendors/aws", 5),
+        ("/md/servers", 5),
+        ("/md/servers/compare", 10),
+        ("/md/databases/compare", 10),
     ],
 )
 def test_rate_limit_costs(path, cost):
