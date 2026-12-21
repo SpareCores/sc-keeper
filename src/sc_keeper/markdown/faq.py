@@ -9,7 +9,7 @@ from html import escape as html_escape
 
 from sc_crawler.table_fields import Allocation
 
-from .format import number, page_url, price
+from .format import number, page_url, price, value
 
 
 @dataclass(frozen=True)
@@ -125,16 +125,16 @@ def _specs(server: dict) -> str:
         text += f" running at max. {number(server['cpu_speed'], 3)} GHz"
     text += f", {memory_text(server.get('memory_amount'))} of "
     if server.get("memory_generation"):
-        text += f"{server['memory_generation']} "
+        text += f"{value(server['memory_generation'])} "
     text += "memory"
     if server.get("memory_speed"):
         text += f" with {server['memory_speed']} MHz clock rate"
     text += f", {storage_text(server.get('storage_size'))} of "
     if server.get("storage_type"):
-        text += f"{server['storage_type']} "
+        text += f"{value(server['storage_type'])} "
     text += "storage, and "
     text += (
-        f"{accelerators} {accelerator + ' ' if accelerator else ''}"
+        f"{number(accelerators, 4)} {accelerator + ' ' if accelerator else ''}"
         f"accelerator{'' if accelerators == 1 else 's'}"
         if accelerators
         else "no accelerators"
@@ -219,7 +219,7 @@ def build_server_faqs(
         benchmarks: the benchmark scores of the server.
         region_names: display names of the regions with prices.
         zone_count: number of zones with prices.
-        similar_by_family: other sizes in the same series or family.
+        similar_by_family: all other sizes in the same series, or family.
         similar_by_specs: servers with similar accelerators, vCPUs and memory.
     """
     name = server["display_name"]
@@ -273,14 +273,14 @@ def build_server_faqs(
             )
         )
     if similar_by_family:
-        family = server.get("family") or "same"
+        group = size_group(server, similar_by_family)
         faqs.append(
             Faq(
                 "family",
-                f"Are there any other sized servers in the {family} server family?",
+                f"Are there any other sized servers in the {group}?",
                 [
-                    f"Yes! In addition to the {name} server, the {family} server "
-                    f"family includes {_plural(len(similar_by_family), 'other size')}: ",
+                    f"Yes! In addition to the {name} server, the {group} includes "
+                    f"{_plural(len(similar_by_family), 'other size')}: ",
                     *_link_list(similar_by_family),
                     ".",
                 ],
@@ -301,6 +301,15 @@ def build_server_faqs(
             )
         )
     return faqs
+
+
+def size_group(server: dict, others: list) -> str:
+    """What the other sizes of a server share: its series (e.g. `m7g series`) when
+    they all belong to it, else its family (e.g. `General Purpose server family`)."""
+    series = server.get("series")
+    if series and all(o.series == series for o in others):
+        return f"{series} series"
+    return f"{server.get('family') or 'same'} server family"
 
 
 def _link_list(servers: list) -> list:

@@ -140,6 +140,7 @@ def test_server_page():
     for section in ("### SCore", "### OpenSSL", "### Workload Profiles"):
         assert section in text
     assert "Score breakdown:" in text
+    assert re.search(r"^\| Component +\| Unit .*\| Note +\|$", text, re.MULTILINE)
     # stay well below what an agent can read in one go
     assert len(response.content) < 150_000
 
@@ -219,6 +220,27 @@ def test_server_faq():
         assert "<a " not in faq["answer"]
     family = next(faq for faq in faqs if faq["id"] == "family")
     assert '<a href="https://sparecores.com/server/aws/' in family["answer_html"]
+
+
+def test_server_faq_has_no_enum_names():
+    for server in ("aws/g5.2xlarge", "aws/m7g.2xlarge"):
+        for faq in client.get(f"/server/{server}/faq").json():
+            assert not re.search(r"\b[A-Z][a-zA-Z]+\.[A-Z_]+\b", faq["answer"]), faq
+            assert not re.search(r"\b\d+\.0 ", faq["answer"]), faq
+
+
+def test_server_faq_lists_all_other_sizes_of_the_series():
+    with session.sessionmaker as db:
+        others = db.exec(
+            select(func.count())
+            .select_from(Server)
+            .where(Server.vendor_id == "aws", Server.series == "m7g")
+            .where(Server.status == Status.ACTIVE, Server.server_id != "m7g.2xlarge")
+        ).one()
+    faqs = client.get("/server/aws/m7g.2xlarge/faq").json()
+    family = next(faq for faq in faqs if faq["id"] == "family")
+    assert family["question"].endswith("in the m7g series?")
+    assert f"includes {others} other sizes" in family["answer"]
 
 
 def test_server_faq_counts_regions_and_zones_once():

@@ -569,8 +569,9 @@ def get_server_details(
         last_known_prices=not active_prices and bool(prices),
         benchmarks=get_server_benchmarks(server_args, db=db),
         description=description,
+        # all other sizes (num=None is no limit), unlike on the web page
         similar_by_family=get_similar_servers(
-            request, vendor_id, server["server_id"], "family", 7, db=db
+            request, vendor_id, server["server_id"], "family", None, db=db
         ),
         similar_by_specs=get_similar_servers(
             request, vendor_id, server["server_id"], "specs", 7, db=db

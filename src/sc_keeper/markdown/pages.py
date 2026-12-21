@@ -6,6 +6,7 @@ from sc_crawler.table_fields import Allocation, Status
 
 from ..crawler_extend import calculate_tiered_price
 from .benchmark_tables import Resource, render_benchmarks
+from .faq import size_group
 from .format import (
     HOURS_PER_MONTH,
     KEEPER_URL,
@@ -45,6 +46,18 @@ SERVER_SPEC_SKIPPED = {
 }
 """Server fields shown elsewhere on the page."""
 
+SERVER_FIELD_NAMES = {
+    "inbound_traffic": "Included inbound traffic",
+    "outbound_traffic": "Included outbound traffic",
+    "ipv4": "Included IPv4 addresses",
+}
+"""Clearer names than in `/table/server/meta` for fields that read ambiguous, e.g. 0
+inbound traffic is the amount included in the price, not a limit."""
+
+
+def _field_label(field: dict) -> str:
+    return SERVER_FIELD_NAMES.get(field["id"], field["name"])
+
 
 def _status_line(status) -> str:
     status = Status(status)
@@ -62,7 +75,7 @@ def _spec_value(field: dict, x) -> str:
 
 def _spec_bullets(server: dict, fields: list[dict], category: str) -> str:
     return bullets(
-        (field["name"], _spec_value(field, server.get(field["id"])))
+        (_field_label(field), _spec_value(field, server.get(field["id"])))
         for field in fields
         if field["category"] == category and field["id"] not in SERVER_SPEC_SKIPPED
     )
@@ -198,7 +211,10 @@ def server_page(details, server_fields: list[dict], meta: dict) -> str:
     summary = bullets(
         [
             ("vCPUs", f"{s.get('vcpus')}" + (f" ({cpu})" if cpu else "")),
-            ("Memory", f"{number(s['memory_amount'] / 1024, 4)} GiB")
+            (
+                "Memory",
+                f"{s['memory_amount']} MiB ({number(s['memory_amount'] / 1024, 4)} GiB)",
+            )
             if s.get("memory_amount")
             else ("Memory", None),
             ("Accelerators", accelerators),
@@ -251,15 +267,26 @@ def server_page(details, server_fields: list[dict], meta: dict) -> str:
         ]
     )
 
+    traffic = (
+        "Traffic beyond the included amount is charged per GB, by region: "
+        f"{KEEPER_URL}/traffic_prices?vendor={s['vendor_id']}"
+    )
     specs = [
-        join(f"### {title}", _spec_bullets(s, server_fields, category))
+        join(
+            f"### {title}",
+            _spec_bullets(s, server_fields, category),
+            traffic if category == "network" else "",
+        )
         for category, title in SERVER_SPEC_SECTIONS
         if category != "gpu" or s.get("accelerator_count")
     ]
 
     benchmarks = render_benchmarks([Resource(None, details.benchmarks)], meta)
     similar = [
-        join("### Other sizes in the family", server_table(details.similar_by_family))
+        join(
+            f"### Other sizes in the {size_group(s, details.similar_by_family)}",
+            server_table(details.similar_by_family),
+        )
         if details.similar_by_family
         else "",
         join(
@@ -674,7 +701,7 @@ def compare_servers(servers: list, server_fields: list[dict], meta: dict) -> str
             values = [getattr(s, field["id"], None) for s, _ in servers]
             if all(v in (None, [], "") for v in values):
                 continue
-            rows.append([field["name"]] + [_spec_value(field, v) for v in values])
+            rows.append([_field_label(field)] + [_spec_value(field, v) for v in values])
         if rows:
             sections.append(join(f"### {title}", table(header, rows)))
     prices = [

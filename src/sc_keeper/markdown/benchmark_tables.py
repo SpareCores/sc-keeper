@@ -365,6 +365,8 @@ class WorkloadProfiles:
                         number(_percent(c.get("weight"))),
                         number(_percent(c.get("weight_share"))),
                         number(c.get("impact")),
+                        # e.g. why a component without a measurement scores 0.01
+                        c.get("note") or "-",
                     ]
                 )
             blocks += [
@@ -372,7 +374,19 @@ class WorkloadProfiles:
                 bullets([("Score", number(score["score"]))]),
                 escape(benchmark.description or ""),
                 _score_notes([score]),
-                "Score breakdown:" if rows else "",
+                join(
+                    "Score breakdown:",
+                    bullets(
+                        [
+                            (
+                                "Impact %",
+                                getattr(benchmark.source, "impact_formula", None),
+                            )
+                        ]
+                    ),
+                )
+                if rows
+                else "",
                 table(
                     [
                         "Component",
@@ -383,6 +397,7 @@ class WorkloadProfiles:
                         "Target weight %",
                         "Actual weight %",
                         "Impact %",
+                        "Note",
                     ],
                     rows,
                 )
