@@ -541,6 +541,7 @@ class ServerDetails:
             self.server,
             self.vendor,
             self.prices,
+            not self.last_known_prices,
             self.benchmarks,
             region_names,
             zone_count,

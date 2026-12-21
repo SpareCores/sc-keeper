@@ -7,7 +7,7 @@ Ported from sc-www's `server-details-faqs.ts`. Each answer is a list of text and
 from dataclasses import dataclass
 from html import escape as html_escape
 
-from sc_crawler.table_fields import Allocation, Status
+from sc_crawler.table_fields import Allocation
 
 from .format import number, page_url, price
 
@@ -70,8 +70,10 @@ def _plural(n, word: str) -> str:
     return f"{n} {word}" + ("" if n == 1 else "s")
 
 
-def describe_server(server: dict, vendor, prices: list) -> str:
-    """The summary sentence of a server page, also the answer of "What is ...?"."""
+def describe_server(server: dict, vendor, prices: list, available: bool) -> str:
+    """The summary sentence of a server page, also the answer of "What is ...?".
+
+    `available` tells if the server can be ordered, i.e. it has active prices."""
     text = (
         f"{server['display_name']} is a {server['description']} server offered by "
         f"{vendor.name} with"
@@ -86,13 +88,9 @@ def describe_server(server: dict, vendor, prices: list) -> str:
     )
     if prices:
         cheapest = min(prices, key=lambda p: p.price)
-        verb = "starts at" if _orderable(server) else "was last known at"
+        verb = "starts at" if available else "was last known at"
         text += f" The pricing {verb} {price(cheapest.price)} USD per hour."
     return text
-
-
-def _orderable(server: dict) -> bool:
-    return Status(server["status"]).is_orderable
 
 
 def _specs(server: dict) -> str:
@@ -173,14 +171,14 @@ def _speed(server: dict, benchmarks: list[dict]) -> str:
     return text
 
 
-def _price(server: dict, prices: list) -> str:
+def _price(server: dict, prices: list, available: bool) -> str:
     name = server["display_name"]
     cheapest = min(prices, key=lambda p: p.price)
     highest = max(prices, key=lambda p: p.price)
     regions = len({(p.vendor_id, p.region_id) for p in prices})
     zones = len({(p.vendor_id, p.region_id, p.zone_id) for p in prices})
     where = f"{_plural(regions, 'region')} ({_plural(zones, 'zone')})"
-    if not _orderable(server):
+    if not available:
         return (
             f"The {name} server is currently not available to order. The last known "
             f"pricing started at {price(cheapest.price)} USD per hour in {where}, "
@@ -203,6 +201,7 @@ def build_server_faqs(
     server: dict,
     vendor,
     prices: list,
+    available: bool,
     benchmarks: list[dict],
     region_names: list[str],
     zone_count: int,
@@ -215,6 +214,8 @@ def build_server_faqs(
         server: the server as `get_server_dict` returns it.
         vendor: the `Vendor` of the server.
         prices: `ServerPrice` items in USD, as shown on the page.
+        available: if the server can be ordered, i.e. it has active prices (its
+            status alone does not tell).
         benchmarks: the benchmark scores of the server.
         region_names: display names of the regions with prices.
         zone_count: number of zones with prices.
@@ -223,7 +224,11 @@ def build_server_faqs(
     """
     name = server["display_name"]
     faqs = [
-        Faq("what", f"What is {name}?", [describe_server(server, vendor, prices)]),
+        Faq(
+            "what",
+            f"What is {name}?",
+            [describe_server(server, vendor, prices, available)],
+        ),
         Faq("specs", f"What are the specs of the {name} server?", [_specs(server)]),
     ]
     if benchmarks:
@@ -237,7 +242,7 @@ def build_server_faqs(
             Faq(
                 "price",
                 f"How much does the {name} server cost?",
-                [_price(server, prices)],
+                [_price(server, prices, available)],
             )
         )
     provider = [f"The {name} server is offered by {vendor.name}"]

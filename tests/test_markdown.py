@@ -9,7 +9,13 @@ import re
 import pytest
 from fastapi.testclient import TestClient
 from sc_crawler.table_fields import ResourceType, Status
-from sc_crawler.tables import Benchmark, BenchmarkScore, Database, Server
+from sc_crawler.tables import (
+    Benchmark,
+    BenchmarkScore,
+    Database,
+    Server,
+    ServerPrice,
+)
 from sqlmodel import func, select
 
 from sc_keeper.api import app
@@ -159,6 +165,32 @@ def test_inactive_server_page_shows_last_known_prices():
     response = client.get(f"/md/server/{server.vendor_id}/{server.api_reference}.md")
     assert response.status_code == 200
     assert "not available to order" in response.text
+
+
+def test_server_without_active_prices_is_not_available():
+    """The prices tell if a server can be ordered, whatever its status says."""
+    active_price = (
+        select(ServerPrice.server_id)
+        .where(ServerPrice.vendor_id == Server.vendor_id)
+        .where(ServerPrice.server_id == Server.server_id)
+        .where(ServerPrice.status == Status.ACTIVE)
+    )
+    any_price = (
+        select(ServerPrice.server_id)
+        .where(ServerPrice.vendor_id == Server.vendor_id)
+        .where(ServerPrice.server_id == Server.server_id)
+    )
+    server = _first(
+        select(Server)
+        .where(Server.status == Status.ACTIVE)
+        .where(~active_price.exists())
+        .where(any_price.exists())
+    )
+    if server is None:
+        pytest.skip("no active server with only inactive prices in this sc-data")
+    faqs = client.get(f"/server/{server.vendor_id}/{server.api_reference}/faq").json()
+    price = next(faq for faq in faqs if faq["id"] == "price")["answer"]
+    assert "currently not available to order" in price
 
 
 def test_unknown_server_is_plain_text_404():
