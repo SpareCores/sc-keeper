@@ -58,16 +58,16 @@ reproducible, and self-hostable:
 Source code is licensed under **MPL 2.0**, raw data records under
 **CC BY-SA 4.0**, compiled SQLite database under **BSL 1.1**.
 
-## Markdown Pages
+## Web Pages as Text
 
-The data pages of sparecores.com have Markdown copies for LLMs and agents at the
-page's URL plus `.md`, e.g. <https://sparecores.com/server/aws/m7g.2xlarge.md>,
-served by the `/md` endpoints of this API, at the same path without `.md` (e.g.
-`/md/server/aws/m7g.2xlarge`):
-servers, managed databases and vendors of any status but archived, server and
-database tables with the filters of `/servers` and `/databases`, and comparisons of
-up to 10 servers or databases. Responses are `text/markdown`, with a `Link` header
-to the HTML page they copy; errors are plain text.
+The data pages of sparecores.com have text copies in Markdown, for LLMs and agents, at
+the page's URL plus `.md`, e.g. <https://sparecores.com/server/aws/m7g.2xlarge.md>.
+This API serves them under `/text` plus the page's path, without `.md` (e.g.
+`/text/server/aws/m7g.2xlarge`): servers, managed databases and vendors of any status
+but archived, server and database tables with the filters of `/servers` and
+`/databases`, and comparisons of up to 10 servers or databases. Responses are
+`text/markdown`, with a `Link` header to the HTML page they copy; errors are plain
+text.
 
 ## Caching
 

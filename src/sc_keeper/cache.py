@@ -15,8 +15,8 @@ class CacheHeaderMiddleware(BaseHTTPMiddleware):
         # lower TTL for server prices
         if "server" in request.url.path and "prices" in request.url.path:
             ttl = 60 * 15
-        # the Markdown pages show prices, and new servers should not 404 for long
-        if request.url.path.startswith("/md/"):
+        # the text pages show prices, and new servers should not 404 for long
+        if request.url.path.startswith("/text/"):
             ttl = 60 * 5 if response.status_code == 404 else 60 * 15
         # skip cache for authenticated endpoints, a few specific paths, and all error responses
         if (

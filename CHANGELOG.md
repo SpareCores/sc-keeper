@@ -26,12 +26,12 @@ Breaking changes:
 
 New features:
 
-- Markdown copies of the sparecores.com data pages for LLMs and agents, under `/md`
-  plus the page's path: `/md/server/{vendor}/{server}`,
-  `/md/database/{vendor}/{database}` and `/md/vendors/{vendor}` (any status but
-  archived), `/md/servers` and `/md/databases` (the filters of `/servers` and
-  `/databases` as a table, at most 1000 rows), and `/md/servers/compare` and
-  `/md/databases/compare` (up to 10 servers or databases side by side). They return
+- Text copies (in Markdown) of the sparecores.com data pages for LLMs and agents,
+  under `/text` plus the page's path: `/text/server/{vendor}/{server}`,
+  `/text/database/{vendor}/{database}` and `/text/vendors/{vendor}` (any status but
+  archived), `/text/servers` and `/text/databases` (the filters of `/servers` and
+  `/databases` as a table, at most 1000 rows), and `/text/servers/compare` and
+  `/text/databases/compare` (up to 10 servers or databases side by side). They return
   `text/markdown` with a `Link` header to the HTML page, plain-text errors, a 15-minute
   cache TTL (5 minutes for 404), and cost 3 to 10 rate-limit credits (#144)
 - `/server/{vendor}/{server}/faq` endpoint: the frequently asked questions of a

@@ -1,8 +1,9 @@
-"""Markdown copies of the sparecores.com data pages, under `/md` + the page's path.
+"""Text (Markdown) copies of the sparecores.com data pages, under `/text` + the page's
+path, like the text-only editions of news sites.
 
 sparecores.com forwards its `.md` URLs here without the suffix, e.g.
-`/server/aws/m7g.large.md` to `/md/server/aws/m7g.large`. The server and database
-search tables (`/md/servers`, `/md/databases`) are defined next to the searches in
+`/server/aws/m7g.large.md` to `/text/server/aws/m7g.large`. The server and database
+search tables (`/text/servers`, `/text/databases`) are defined next to the searches in
 `api.py`.
 """
 

@@ -23,7 +23,7 @@ src/sc_keeper/
 │   ├── snapshot.py      # /snapshot/{hash}/... table snapshots pinned to a database hash (auth required)
 │   ├── tables.py        # /table/* raw table dumps
 │   ├── table_metadata.py
-│   ├── markdown.py      # /md/... Markdown copies of the sparecores.com pages
+│   ├── markdown.py      # /text/... text (Markdown) copies of the sparecores.com pages
 │   └── ai.py            # /ai/assist_* filter helpers
 ├── markdown/            # Markdown renderers (no queries): pages, tables, FAQ, benchmark map
 ├── references.py        # Pydantic response models + startup-time enums from DB values
@@ -337,13 +337,15 @@ per hash into `SNAPSHOT_DIR` and shared between instances through S3
 
 ---
 
-## Markdown Pages
+## Web Pages as Text
 
-`/md` + a sparecores.com path serves the Markdown copy of that page (sparecores.com
-forwards its `.md` URLs here, without the suffix). `routers/markdown.py` collects the data with the
+`/text` + a sparecores.com path serves the text (Markdown) copy of that page
+(sparecores.com forwards its `.md` URLs here, without the suffix). The router is
+included after the search endpoints in `api.py`, so its OpenAPI tag ("Web Pages as
+Text") follows "Query Resources" in the docs. `routers/markdown.py` collects the data with the
 existing route functions (`get_server_details()` in `routers/server.py` and
 `get_database_details()` in `routers/database.py`, also used by the FAQ endpoint);
-`/md/servers` and `/md/databases` are in `api.py`, as they depend on the search
+`/text/servers` and `/text/databases` are in `api.py`, as they depend on the search
 functions. The `markdown/` package only renders: numbers with significant digits
 (`format.number`, `format.price`), aligned tables (`format.table`), and the benchmark
 sections laid out by `BENCHMARK_SECTIONS` in `markdown/benchmark_tables.py`.
@@ -353,7 +355,7 @@ sections laid out by `BENCHMARK_SECTIONS` in `markdown/benchmark_tables.py`.
   until then.
 - Links point to the sparecores.com pages by API reference (`page_url()`), not by
   server ID.
-- Errors under `/md/` are plain text (see the exception handlers in `api.py`).
+- Errors under `/text/` are plain text (see the exception handlers in `api.py`).
 
 ---
 
@@ -385,7 +387,7 @@ per-endpoint cache annotation — adjust the middleware if a new endpoint needs 
 different TTL.
 
 - Default TTL: **1 hour**; paths containing both `"server"` and `"prices"`, and the
-  `/md/` Markdown pages: **15 minutes** (404 on `/md/`: 5 minutes).
+  `/text/` pages: **15 minutes** (404 on `/text/`: 5 minutes).
 - Responses also allow stale serving (`stale-while-revalidate`, `stale-if-error`),
   with a longer stale window for `/benchmark_score_stats` and `/debug`.
 - No caching (`private, no-store`) for authenticated requests, `/healthcheck`, `/ping`,

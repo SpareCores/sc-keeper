@@ -23,13 +23,13 @@ DEFAULT_CREDIT_COST = int(environ.get("RATE_LIMIT_DEFAULT_CREDIT_COST", 1))
 # "/expensive"=5 means that a request to any endpoint starting with "/expensive" costs 5 credits
 CUSTOM_RATE_LIMIT_COSTS: dict[str, int] = {
     # the first matching prefix applies, so longer prefixes go first
-    "/md/servers/compare": 10,
-    "/md/databases/compare": 10,
-    "/md/servers": 5,
-    "/md/databases": 5,
-    "/md/vendors/": 5,
-    "/md/server/": 3,
-    "/md/database/": 3,
+    "/text/servers/compare": 10,
+    "/text/databases/compare": 10,
+    "/text/servers": 5,
+    "/text/databases": 5,
+    "/text/vendors/": 5,
+    "/text/server/": 3,
+    "/text/database/": 3,
     "/servers": 3,
     "/databases": 3,
     "/server_prices": 5,

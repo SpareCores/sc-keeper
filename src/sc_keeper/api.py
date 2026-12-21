@@ -376,7 +376,6 @@ app.include_router(
 app.include_router(routers.server.router, tags=["Server Details"])
 app.include_router(routers.database.router, tags=["Database Details"])
 app.include_router(routers.ai.router, prefix="/ai", tags=["AI Helpers"])
-app.include_router(routers.markdown.router, prefix="/md", tags=["Markdown"])
 
 
 @app.exception_handler(StarletteHTTPException)
@@ -384,7 +383,7 @@ async def markdown_http_exception_handler(
     request: Request, exc: StarletteHTTPException
 ):
     """Errors of the Markdown pages as plain text, the others as JSON."""
-    if request.url.path.startswith("/md/"):
+    if request.url.path.startswith("/text/"):
         return PlainTextResponse(
             str(exc.detail), status_code=exc.status_code, headers=exc.headers
         )
@@ -396,7 +395,7 @@ async def markdown_validation_exception_handler(
     request: Request, exc: RequestValidationError
 ):
     """Invalid parameters of the Markdown pages as plain text, the others as JSON."""
-    if request.url.path.startswith("/md/"):
+    if request.url.path.startswith("/text/"):
         errors = "\n".join(
             f"{'.'.join(str(x) for x in e['loc'])}: {e['msg']}" for e in exc.errors()
         )
@@ -1770,8 +1769,8 @@ def _markdown_list_note(count: int, limit: int, page) -> str:
 
 
 @app.get(
-    "/md/servers",
-    tags=["Markdown"],
+    "/text/servers",
+    tags=["Web Pages as Text"],
     response_class=routers.markdown.MarkdownResponse,
     dependencies=[Depends(check_markdown_list_limit), Depends(heavy_job_dep)],
 )
@@ -1790,8 +1789,8 @@ def search_servers_markdown(
 
 
 @app.get(
-    "/md/databases",
-    tags=["Markdown"],
+    "/text/databases",
+    tags=["Web Pages as Text"],
     response_class=routers.markdown.MarkdownResponse,
     dependencies=[Depends(check_markdown_list_limit), Depends(heavy_job_dep)],
 )
@@ -1808,6 +1807,10 @@ def search_databases_markdown(
     )
     note = _markdown_list_note(len(databases), limit, page)
     return routers.markdown.markdown_response(markdown_pages.database_list(table, note))
+
+
+# included after the search endpoints, so the tag follows "Query Resources" in the docs
+app.include_router(routers.markdown.router, prefix="/text", tags=["Web Pages as Text"])
 
 
 @app.get(
