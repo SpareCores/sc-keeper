@@ -287,8 +287,14 @@ def test_vendor_page():
 def test_server_list():
     response = client.get("/md/servers.md", params={"vcpus_min": 64, "limit": 5})
     assert response.status_code == 200
-    rows = [line for line in response.text.splitlines() if line.startswith("| [")]
+    rows = [line for line in response.text.splitlines() if line.startswith("| ")][2:]
     assert len(rows) == 5
+    # the URL of the page is in the last column, so it doesn't break the alignment
+    assert all(
+        re.search(r"\| https://sparecores\.com/server/[^ ]+\.md +\|$", row)
+        for row in rows
+    )
+    assert len({row.rindex("| https://") for row in rows}) == 1
     assert response.text.startswith("Showing 5 items")
     assert client.get("/md/servers.md", params={"limit": -1}).status_code == 422
 
@@ -296,8 +302,9 @@ def test_server_list():
 def test_database_list():
     response = client.get("/md/databases.md", params={"limit": 3})
     assert response.status_code == 200
-    rows = [line for line in response.text.splitlines() if line.startswith("| [")]
+    rows = [line for line in response.text.splitlines() if line.startswith("| ")][2:]
     assert len(rows) == 3
+    assert all("| https://sparecores.com/database/" in row for row in rows)
 
 
 # ---------------------------------------------------------------------------

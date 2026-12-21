@@ -1,6 +1,11 @@
-"""Tables of servers, databases, regions and storage types."""
+"""Tables of servers, databases, regions and storage types.
 
-from .format import link, number, page_url, price, region_name, table, value
+The server and database tables put the URL of each row's page in the last column, so
+the URLs, longer than the padded width of a column, don't break the alignment of the
+other columns.
+"""
+
+from .format import number, page_url, price, region_name, table, value
 
 
 def _accelerators(server) -> str:
@@ -14,13 +19,6 @@ def _accelerators(server) -> str:
 def _cpu(server) -> str:
     parts = (server.cpu_manufacturer, server.cpu_family, server.cpu_model)
     return " ".join(p for p in parts if p) or "-"
-
-
-def server_link(server) -> str:
-    return link(
-        server.api_reference,
-        page_url("server", server.vendor_id, server.api_reference, md=True),
-    )
 
 
 def server_table(servers: list, with_vendor: bool = False) -> str:
@@ -41,10 +39,11 @@ def server_table(servers: list, with_vendor: bool = False) -> str:
         "SCore/USD",
         "On-demand $/hour",
         "Spot $/hour",
+        "Page",
     ]
     rows = []
     for s in servers:
-        row = [server_link(s)] + ([s.vendor_id] if with_vendor else [])
+        row = [s.api_reference] + ([s.vendor_id] if with_vendor else [])
         row += [
             s.family or "-",
             value(s.status),
@@ -60,16 +59,10 @@ def server_table(servers: list, with_vendor: bool = False) -> str:
             number(s.score_per_price),
             price(s.min_price_ondemand),
             price(s.min_price_spot),
+            page_url("server", s.vendor_id, s.api_reference, md=True),
         ]
         rows.append(row)
     return table(header, rows)
-
-
-def database_link(database) -> str:
-    return link(
-        database.api_reference,
-        page_url("database", database.vendor_id, database.api_reference, md=True),
-    )
 
 
 def database_table(
@@ -90,15 +83,11 @@ def database_table(
         "pgbench peak TPM",
         "On-demand $/hour",
         "On-demand $/month",
+        "Page",
     ]
     rows = []
     for d in databases:
-        row = [database_link(d)] + ([d.vendor_id] if with_vendor else [])
-        server = (
-            link(d.server_id, page_url("server", d.vendor_id, d.server_id, md=True))
-            if d.server_id
-            else "-"
-        )
+        row = [d.api_reference] + ([d.vendor_id] if with_vendor else [])
         row += [
             d.family or "-",
             value(d.engine),
@@ -106,10 +95,11 @@ def database_table(
             value(d.vcpus),
             number(d.memory_amount / 1024, 4) if d.memory_amount else "-",
             number(d.storage_size, 4) if d.storage_size else "-",
-            server,
+            d.server_id or "-",
             number(peak_scores.get((d.vendor_id, d.database_id))),
             price(d.min_price_ondemand),
             price(d.min_price_ondemand_monthly),
+            page_url("database", d.vendor_id, d.api_reference, md=True),
         ]
         rows.append(row)
     return table(header, rows)
