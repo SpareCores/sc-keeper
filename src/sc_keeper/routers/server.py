@@ -1,4 +1,5 @@
 from contextlib import suppress
+from dataclasses import dataclass
 from typing import Annotated, List, Literal
 
 from fastapi import (
@@ -17,6 +18,7 @@ from sc_crawler.tables import (
     Server,
     ServerDescription,
     ServerPrice,
+    Vendor,
 )
 from sqlalchemy.orm import contains_eager
 from sqlmodel import Session, and_, func, not_, select
@@ -33,8 +35,10 @@ from ..helpers import (
     update_server_price_currency,
     vendor_region_filter,
 )
+from ..markdown.faq import Faq, build_server_faqs
+from ..markdown.format import region_name
 from ..queries import gen_benchmark_query, gen_live_price_query
-from ..references import BestPriceAllocation, ServerPKs
+from ..references import BestPriceAllocation, ServerFaq, ServerPKs
 from ..validators import check_currency, check_filter_limits
 
 router = APIRouter()
@@ -509,3 +513,91 @@ def get_server_descriptions(
         raise HTTPException(status_code=404, detail="Server description not found")
 
     return description
+
+
+@dataclass
+class ServerDetails:
+    """Everything shown on the page of a server, from the route functions above."""
+
+    server: dict
+    vendor: Vendor
+    prices: List[ServerPrice]
+    """Prices in USD: the active ones, or the last known ones when none is active."""
+    last_known_prices: bool
+    benchmarks: List[dict]
+    description: ServerDescription | None
+    similar_by_family: List[ServerPKs]
+    similar_by_specs: List[ServerPKs]
+    regions: dict[str, Region]
+    """The regions of the vendor by ID."""
+
+    def faqs(self) -> List[Faq]:
+        region_ids = {p.region_id for p in self.prices}
+        region_names = sorted(
+            region_name(self.regions[r]) for r in region_ids if r in self.regions
+        )
+        zone_count = len({(p.region_id, p.zone_id) for p in self.prices})
+        return build_server_faqs(
+            self.server,
+            self.vendor,
+            self.prices,
+            self.benchmarks,
+            region_names,
+            zone_count,
+            self.similar_by_family,
+            self.similar_by_specs,
+        )
+
+
+def get_server_details(
+    request: Request, vendor_id: str, server_id: str, db: Session
+) -> ServerDetails:
+    """Collect the data of a server page, for its FAQ and its Markdown copy."""
+    server = get_server_dict(vendor_id, server_id)
+    server_args = (vendor_id, server["server_id"])
+    prices = get_server_prices(request, server_args, only_active=False, db=db)
+    active_prices = [p for p in prices if p.status == Status.ACTIVE]
+    try:
+        description = get_server_descriptions(server_args, db=db)
+    except HTTPException:
+        description = None
+    return ServerDetails(
+        server=server,
+        vendor=db.get(Vendor, vendor_id),
+        prices=active_prices or prices,
+        last_known_prices=not active_prices and bool(prices),
+        benchmarks=get_server_benchmarks(server_args, db=db),
+        description=description,
+        similar_by_family=get_similar_servers(
+            request, vendor_id, server["server_id"], "family", 7, db=db
+        ),
+        similar_by_specs=get_similar_servers(
+            request, vendor_id, server["server_id"], "specs", 7, db=db
+        ),
+        regions={
+            r.region_id: r
+            for r in db.exec(select(Region).where(Region.vendor_id == vendor_id))
+        },
+    )
+
+
+@router.get("/server/{vendor}/{server}/faq")
+def get_server_faq(
+    request: Request,
+    server_args: options.server_args,
+    db: Session = Depends(get_db),
+) -> List[ServerFaq]:
+    """Frequently asked questions about a server, as on its sparecores.com page.
+
+    The `id` of each question is stable: `what`, `specs`, `speed`, `price`,
+    `provider`, `regions`, `family` and `similar`; questions without data (e.g. no
+    benchmarks or prices) are left out. `answer` is plain text, and `answer_html`
+    is the same with links (`<a href>` with absolute URLs) and no other markup.
+    """
+    details = get_server_details(request, *server_args, db)
+    return [
+        ServerFaq(
+            id=faq.id, question=faq.question, answer=faq.text(), answer_html=faq.html()
+        )
+        for faq in details.faqs()
+    ]

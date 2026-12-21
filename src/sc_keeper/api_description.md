@@ -58,6 +58,16 @@ reproducible, and self-hostable:
 Source code is licensed under **MPL 2.0**, raw data records under
 **CC BY-SA 4.0**, compiled SQLite database under **BSL 1.1**.
 
+## Markdown Pages
+
+The data pages of sparecores.com have Markdown copies for LLMs and agents at the
+page's URL plus `.md`, e.g. <https://sparecores.com/server/aws/m7g.2xlarge.md>,
+served by the `/md` endpoints of this API (e.g. `/md/server/aws/m7g.2xlarge.md`):
+servers, managed databases and vendors of any status but archived, server and
+database tables with the filters of `/servers` and `/databases`, and comparisons of
+up to 10 servers or databases. Responses are `text/markdown`, with a `Link` header
+to the HTML page they copy; errors are plain text.
+
 ## Caching
 
 Responses are served via reverse proxy and CDN with a 15-minute to 1-hour
@@ -108,7 +118,8 @@ Credit-based rate limiting with a 1-minute sliding window:
 
 - Default: 300 credits/minute
 - Cost per request: 1 credit (standard) with some exceptions for heavier
-  queries, e.g. `/servers` (3 credits) or `/server_prices` (5 credits)
+  queries, e.g. `/servers` (3 credits), `/server_prices` (5 credits) or the
+  Markdown pages (3 to 10 credits)
 - Tracking: per authenticated user or IP address
 - Headers: `X-RateLimit-Limit` (credits per window), `X-RateLimit-Window`
   (the window's length in seconds), `X-RateLimit-Cost` (credits charged for

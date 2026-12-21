@@ -5,8 +5,14 @@ from os import environ
 from typing import List
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi.exception_handlers import (
+    http_exception_handler,
+    request_validation_exception_handler,
+)
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.docs import get_redoc_html
+from fastapi.responses import PlainTextResponse
 from sc_crawler.table_fields import (
     AcceleratorType,
     ResourceType,
@@ -35,6 +41,7 @@ from sc_crawler.tables import (
 )
 from sqlalchemy.orm import aliased, contains_eager, selectinload
 from sqlmodel import Session, String, case, exists, func, or_, select
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import parameters as options
 from . import routers
@@ -62,6 +69,7 @@ from .helpers import (
 )
 from .limits import heavy_job_dep
 from .logger import LogMiddleware
+from .markdown import pages as markdown_pages
 from .openapi_extras import add_enum_descriptions
 from .queries import (
     gen_benchmark_query,
@@ -368,6 +376,34 @@ app.include_router(
 app.include_router(routers.server.router, tags=["Server Details"])
 app.include_router(routers.database.router, tags=["Database Details"])
 app.include_router(routers.ai.router, prefix="/ai", tags=["AI Helpers"])
+app.include_router(routers.markdown.router, prefix="/md", tags=["Markdown"])
+
+
+@app.exception_handler(StarletteHTTPException)
+async def markdown_http_exception_handler(
+    request: Request, exc: StarletteHTTPException
+):
+    """Errors of the Markdown pages as plain text, the others as JSON."""
+    if request.url.path.startswith("/md/"):
+        return PlainTextResponse(
+            str(exc.detail), status_code=exc.status_code, headers=exc.headers
+        )
+    return await http_exception_handler(request, exc)
+
+
+@app.exception_handler(RequestValidationError)
+async def markdown_validation_exception_handler(
+    request: Request, exc: RequestValidationError
+):
+    """Invalid parameters of the Markdown pages as plain text, the others as JSON."""
+    if request.url.path.startswith("/md/"):
+        errors = "\n".join(
+            f"{'.'.join(str(x) for x in e['loc'])}: {e['msg']}" for e in exc.errors()
+        )
+        return PlainTextResponse(errors, status_code=422)
+    return await request_validation_exception_handler(request, exc)
+
+
 app.include_router(
     routers.inspector.router, prefix="/inspector", tags=["Inspector (internal)"]
 )
@@ -1707,6 +1743,71 @@ def search_databases(
         databaselist.append(database)
 
     return databaselist
+
+
+MAX_MARKDOWN_LIST = 1000
+"""The most servers or databases in a Markdown table."""
+
+
+def check_markdown_list_limit(
+    limit: options.limit = 25,
+) -> None:
+    """Refuse a Markdown table longer than `MAX_MARKDOWN_LIST` rows before the search."""
+    if limit < 0 or limit > MAX_MARKDOWN_LIST:
+        raise HTTPException(
+            status_code=422,
+            detail=f"limit must be between 0 and {MAX_MARKDOWN_LIST}.",
+        )
+
+
+def _markdown_list_note(count: int, limit: int, page) -> str:
+    if count and count == limit:
+        return (
+            f"Showing {count} items (page {page or 1}); use `limit` (max. "
+            f"{MAX_MARKDOWN_LIST}) and `page` for more."
+        )
+    return ""
+
+
+@app.get(
+    "/md/servers.md",
+    tags=["Markdown"],
+    response_class=routers.markdown.MarkdownResponse,
+    dependencies=[Depends(check_markdown_list_limit), Depends(heavy_job_dep)],
+)
+def search_servers_markdown(
+    limit: options.limit = 25,
+    page: options.page = None,
+    servers: List[ServerPKs] = Depends(search_servers),
+) -> routers.markdown.MarkdownResponse:
+    """The servers matching the filters of `/servers`, as a Markdown table, in the
+    order of the search (cheapest first by default). `limit` is at most 1000.
+
+    Used for the curated server lists of sparecores.com, which add their own title and
+    `Link` header."""
+    note = _markdown_list_note(len(servers), limit, page)
+    return routers.markdown.markdown_response(markdown_pages.server_list(servers, note))
+
+
+@app.get(
+    "/md/databases.md",
+    tags=["Markdown"],
+    response_class=routers.markdown.MarkdownResponse,
+    dependencies=[Depends(check_markdown_list_limit), Depends(heavy_job_dep)],
+)
+def search_databases_markdown(
+    limit: options.limit = 25,
+    page: options.page = None,
+    databases: List[DatabasePKs] = Depends(search_databases),
+    db: Session = Depends(get_db),
+) -> routers.markdown.MarkdownResponse:
+    """The databases matching the filters of `/databases`, as a Markdown table, in
+    the order of the search (cheapest first by default). `limit` is at most 1000."""
+    table = routers.markdown.databases_table(
+        db, databases, with_vendor=True, sort=False
+    )
+    note = _markdown_list_note(len(databases), limit, page)
+    return routers.markdown.markdown_response(markdown_pages.database_list(table, note))
 
 
 @app.get(

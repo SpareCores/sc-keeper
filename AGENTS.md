@@ -17,13 +17,15 @@ src/sc_keeper/
 ├── routers/
 │   ├── __init__.py      # Re-exports all router modules
 │   ├── administrative.py  # /healthcheck, /ping, /me, /stats, /debug, /benchmark_score_stats
-│   ├── server.py        # /server/{vendor}/{server}/... details, prices, benchmarks, similar servers
+│   ├── server.py        # /server/{vendor}/{server}/... details, prices, benchmarks, similar servers, FAQ
 │   ├── database.py      # /database/{vendor}/{database}/... details, prices, benchmarks
 │   ├── inspector.py     # .../task_block_reason_codes for servers and databases
 │   ├── snapshot.py      # /snapshot/{hash}/... table snapshots pinned to a database hash (auth required)
 │   ├── tables.py        # /table/* raw table dumps
 │   ├── table_metadata.py
+│   ├── markdown.py      # /md/... Markdown copies of the sparecores.com pages
 │   └── ai.py            # /ai/assist_* filter helpers
+├── markdown/            # Markdown renderers (no queries): pages, tables, FAQ, benchmark map
 ├── references.py        # Pydantic response models + startup-time enums from DB values
 ├── parameters.py        # Annotated FastAPI Query/Path parameter types (shared across routers)
 ├── validators.py        # Request validation helpers (currency, filter limits)
@@ -335,6 +337,26 @@ per hash into `SNAPSHOT_DIR` and shared between instances through S3
 
 ---
 
+## Markdown Pages
+
+`/md` + a sparecores.com path serves the Markdown copy of that page (sparecores.com
+forwards its `.md` URLs here). `routers/markdown.py` collects the data with the
+existing route functions (`get_server_details()` in `routers/server.py` and
+`get_database_details()` in `routers/database.py`, also used by the FAQ endpoint);
+`/md/servers.md` and `/md/databases.md` are in `api.py`, as they depend on the search
+functions. The `markdown/` package only renders: numbers with significant digits
+(`format.number`, `format.price`), aligned tables (`format.table`), and the benchmark
+sections laid out by `BENCHMARK_SECTIONS` in `markdown/benchmark_tables.py`.
+
+- A new benchmark is left out of the pages until it is added to
+  `BENCHMARK_SECTIONS` (or to `EXCLUDED_BENCHMARKS`); `tests/test_markdown.py` fails
+  until then.
+- Links point to the sparecores.com pages by API reference (`page_url()`), not by
+  server ID.
+- Errors under `/md/` are plain text (see the exception handlers in `api.py`).
+
+---
+
 ## Authentication
 
 Most endpoints are **unauthenticated**. To require auth:
@@ -362,7 +384,8 @@ Auth backends are configured by the `AUTH_*` environment variables (see below); 
 per-endpoint cache annotation — adjust the middleware if a new endpoint needs a
 different TTL.
 
-- Default TTL: **1 hour**; paths containing both `"server"` and `"prices"`: **15 minutes**.
+- Default TTL: **1 hour**; paths containing both `"server"` and `"prices"`, and the
+  `/md/` Markdown pages: **15 minutes** (404 on `/md/`: 5 minutes).
 - Responses also allow stale serving (`stale-while-revalidate`, `stale-if-error`),
   with a longer stale window for `/benchmark_score_stats` and `/debug`.
 - No caching (`private, no-store`) for authenticated requests, `/healthcheck`, `/ping`,
@@ -425,6 +448,7 @@ Environment variables (all optional unless noted; never commit real values):
 | `AUTH_TOKEN_VALIDATION_CEL`, `AUTH_TOKEN_EXTRA_FIELDS_CEL` | CEL rules for validating tokens and extracting user fields, applied to token introspection only (not JWT or API keys) |
 | `SNAPSHOT_DIR`, `SNAPSHOT_S3_URI`, `SNAPSHOT_LOCAL_RETENTION_SECONDS`, `SNAPSHOT_REQUEST_WAIT_SECONDS` | Snapshot storage |
 | `SENTRY_DSN` | Enable Sentry |
+| `WWW_BASE_URL`, `KEEPER_BASE_URL` | Links in the Markdown pages (default: `https://sparecores.com`, `https://keeper.sparecores.net`) |
 
 For the full list: `grep -rhoE 'environ(\.get)?\(\s*"[A-Z_]+"' src/`, and see
 `auth.py` for all `AUTH_*` options.

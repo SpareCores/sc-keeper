@@ -26,6 +26,19 @@ Breaking changes:
 
 New features:
 
+- Markdown copies of the sparecores.com data pages for LLMs and agents, under `/md`
+  plus the page's path: `/md/server/{vendor}/{server}.md`,
+  `/md/database/{vendor}/{database}.md` and `/md/vendors/{vendor}.md` (any status but
+  archived), `/md/servers.md` and `/md/databases.md` (the filters of `/servers` and
+  `/databases` as a table, at most 1000 rows), and `/md/servers/compare.md` and
+  `/md/databases/compare.md` (up to 10 servers or databases side by side). They return
+  `text/markdown` with a `Link` header to the HTML page, plain-text errors, a 15-minute
+  cache TTL (5 minutes for 404), and cost 3 to 10 rate-limit credits (#144)
+- `/server/{vendor}/{server}/faq` endpoint: the frequently asked questions of a
+  server's sparecores.com page, with the answers as plain text (`answer`) and as HTML
+  with links only (`answer_html`) (#144)
+- `only_active` parameter of `/database/{vendor}/{database}/prices` to also get the
+  last known prices of a database that is no longer available (#144)
 - `categories` filter of `/servers`: servers in any of the selected categories (e.g.
   `GPU Accelerated`, `Burstable & Budget`), as listed in `categories` of
   `/server/{vendor}/{server}/descriptions`; servers without a description never match

@@ -1,0 +1,345 @@
+"""Tests of the Markdown pages (/md) and the server FAQ, on the live sc-data.
+
+The data changes with every sc-data update, so these check the structure of the
+pages, not their numbers.
+"""
+
+import re
+
+import pytest
+from fastapi.testclient import TestClient
+from sc_crawler.table_fields import ResourceType, Status
+from sc_crawler.tables import Benchmark, BenchmarkScore, Database, Server
+from sqlmodel import func, select
+
+from sc_keeper.api import app
+from sc_keeper.database import session
+from sc_keeper.markdown.benchmark_tables import (
+    EXCLUDED_BENCHMARKS,
+    Resource,
+    assign_benchmarks,
+    render_benchmarks,
+)
+from sc_keeper.markdown.faq import Faq, Link
+from sc_keeper.markdown.format import escape, front_matter, table
+
+client = TestClient(app)
+
+SERVER = "/md/server/aws/m7g.2xlarge.md"
+
+
+def _first(query):
+    with session.sessionmaker as db:
+        return db.exec(query.limit(1)).first()
+
+
+# ---------------------------------------------------------------------------
+# Formatting helpers
+# ---------------------------------------------------------------------------
+
+
+def test_escape_keeps_cells_on_one_line():
+    assert escape("a | b\nc") == "a \\| b c"
+
+
+def test_table_aligns_numbers_right_and_caps_padding():
+    text = table(["name", "value"], [["a", "1"], ["bb", "22"], ["c" * 50, "3"]])
+    lines = text.splitlines()
+    assert lines[1] == "| " + "-" * 40 + " | ----: |"
+    assert lines[2] == "| " + "a".ljust(40) + " |     1 |"
+    # a cell longer than the cap overflows without padding the column
+    assert lines[4].startswith("| " + "c" * 50 + " |")
+
+
+def test_front_matter_quotes_values():
+    text = front_matter({"title": 'a: "b" # c', "status": Status.ACTIVE})
+    assert text.splitlines()[1] == 'title: "a: \\"b\\" # c"'
+    assert 'status: "active"' in text
+
+
+def test_faq_writers():
+    faq = Faq(
+        "x",
+        "Q?",
+        ["See <b> ", Link("a & b", "https://x.test/a", "https://x.test/a.md"), "."],
+    )
+    assert faq.text() == "See <b> a & b."
+    assert faq.html() == 'See &lt;b&gt; <a href="https://x.test/a">a &amp; b</a>.'
+    assert faq.markdown() == "See <b> [a & b](https://x.test/a.md)."
+
+
+# ---------------------------------------------------------------------------
+# Benchmark map
+# ---------------------------------------------------------------------------
+
+
+def test_every_benchmark_is_rendered_or_excluded():
+    """A new benchmark needs a place in BENCHMARK_SECTIONS (or EXCLUDED_BENCHMARKS)."""
+    with session.sessionmaker as db:
+        meta = {
+            b.benchmark_id: b
+            for b in db.exec(select(Benchmark).where(Benchmark.status == Status.ACTIVE))
+        }
+    assigned = [
+        i
+        for _, blocks in assign_benchmarks(meta, meta)
+        for _, ids in blocks
+        for i in ids
+    ]
+    assert len(assigned) == len(set(assigned)), "a benchmark is shown twice"
+    missing = set(meta) - set(assigned) - EXCLUDED_BENCHMARKS
+    assert not missing, f"not in BENCHMARK_SECTIONS: {sorted(missing)}"
+
+
+def test_render_benchmarks_handles_missing_config_values():
+    with session.sessionmaker as db:
+        meta = {b.benchmark_id: b for b in db.exec(select(Benchmark))}
+    scores = [
+        {"benchmark_id": "compression_text:ratio", "score": 1.0, "config": c}
+        for c in (
+            {"algo": "zstd", "compression_level": 1, "cores": "single"},
+            {"algo": "bzip3", "compression_level": None, "cores": "single"},
+            {"algo": "bzip3", "block_size": 1048576, "cores": "multi"},
+        )
+    ]
+    text = render_benchmarks([Resource(None, scores)], meta)
+    assert "#### cores: single" in text
+    assert "#### cores: multi" in text
+    # a missing config value is shown as "-", and sorts last
+    rows = [line.split("|")[1:4] for line in text.splitlines() if "bzip3" in line]
+    assert [c.strip() for c in rows[0]] == ["bzip3", "-", "-"]
+
+
+# ---------------------------------------------------------------------------
+# Server page
+# ---------------------------------------------------------------------------
+
+
+def test_server_page():
+    response = client.get(SERVER)
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "text/markdown; charset=utf-8"
+    assert (
+        response.headers["link"]
+        == '<https://sparecores.com/server/aws/m7g.2xlarge>; rel="canonical"'
+    )
+    assert response.headers["cache-control"].startswith("public, max-age=900")
+    text = response.text
+    assert text.startswith("---\ntitle: ")
+    headings = re.findall(r"^## (.+)$", text, re.MULTILINE)
+    assert headings[:3] == ["Summary", "Description", "Specifications"]
+    for heading in ("Prices", "Benchmarks", "Similar servers", "FAQ"):
+        assert heading in headings
+    for section in ("### SCore", "### OpenSSL", "### Workload Profiles"):
+        assert section in text
+    assert "Score breakdown:" in text
+    # stay well below what an agent can read in one go
+    assert len(response.content) < 150_000
+
+
+def test_server_page_by_api_reference_and_id_is_the_same():
+    server = _first(
+        select(Server).where(
+            Server.server_id != Server.api_reference, Server.status == Status.ACTIVE
+        )
+    )
+    by_id = client.get(f"/md/server/{server.vendor_id}/{server.server_id}.md")
+    by_reference = client.get(
+        f"/md/server/{server.vendor_id}/{server.api_reference}.md"
+    )
+    assert by_id.status_code == by_reference.status_code == 200
+    assert by_id.text == by_reference.text
+    assert (
+        f"/server/{server.vendor_id}/{server.api_reference}>" in by_id.headers["link"]
+    )
+
+
+def test_inactive_server_page_shows_last_known_prices():
+    server = _first(select(Server).where(Server.status == Status.INACTIVE))
+    response = client.get(f"/md/server/{server.vendor_id}/{server.api_reference}.md")
+    assert response.status_code == 200
+    assert "not available to order" in response.text
+
+
+def test_unknown_server_is_plain_text_404():
+    response = client.get("/md/server/aws/no-such-server.md")
+    assert response.status_code == 404
+    assert response.headers["content-type"].startswith("text/plain")
+    assert response.text == "Server not found"
+    assert response.headers["cache-control"].startswith("public, max-age=300")
+
+
+# ---------------------------------------------------------------------------
+# FAQ
+# ---------------------------------------------------------------------------
+
+
+def test_server_faq():
+    response = client.get("/server/aws/m7g.2xlarge/faq")
+    assert response.status_code == 200
+    faqs = response.json()
+    ids = [faq["id"] for faq in faqs]
+    assert ids[:2] == ["what", "specs"]
+    assert {"provider", "price", "regions", "family", "similar"} <= set(ids)
+    for faq in faqs:
+        assert faq["question"] and faq["answer"]
+        assert "<a " not in faq["answer"]
+    family = next(faq for faq in faqs if faq["id"] == "family")
+    assert '<a href="https://sparecores.com/server/aws/' in family["answer_html"]
+
+
+def test_server_faq_counts_regions_and_zones_once():
+    faqs = client.get("/server/aws/m7g.2xlarge/faq").json()
+    price = next(faq for faq in faqs if faq["id"] == "price")["answer"]
+    regions = next(faq for faq in faqs if faq["id"] == "regions")["answer"]
+    zone_count, region_count = re.search(
+        r"available in (\d+) availability zones? of the following (\d+) regions?",
+        regions,
+    ).groups()
+    assert f"{region_count} regions ({zone_count} zones)" in price
+
+
+# ---------------------------------------------------------------------------
+# Database, vendor and list pages
+# ---------------------------------------------------------------------------
+
+
+def test_database_page():
+    with session.sessionmaker as db:
+        database = db.exec(
+            select(Database)
+            .join(
+                BenchmarkScore,
+                (BenchmarkScore.vendor_id == Database.vendor_id)
+                & (BenchmarkScore.resource_id == Database.database_id)
+                & (BenchmarkScore.resource_type == ResourceType.DATABASE),
+            )
+            .where(Database.status == Status.ACTIVE)
+            .limit(1)
+        ).first()
+    response = client.get(
+        f"/md/database/{database.vendor_id}/{database.api_reference}.md"
+    )
+    assert response.status_code == 200
+    assert response.headers["link"].endswith('rel="canonical"')
+    headings = re.findall(r"^## (.+)$", response.text, re.MULTILINE)
+    assert headings[:2] == ["Summary", "Specifications"]
+    assert "Prices" in headings
+    assert "### PostgreSQL (pgbench)" in response.text
+
+
+def test_database_prices_only_active():
+    with session.sessionmaker as db:
+        database = db.exec(
+            select(Database).where(Database.status == Status.INACTIVE).limit(1)
+        ).first()
+    path = f"/database/{database.vendor_id}/{database.database_id}/prices"
+    active = client.get(path).json()
+    all_prices = client.get(path, params={"only_active": False}).json()
+    assert all(p["status"] == "active" for p in active)
+    assert len(all_prices) >= len(active)
+
+
+def test_vendor_page():
+    response = client.get("/md/vendors/hcloud.md")
+    assert response.status_code == 200
+    text = response.text
+    assert text.startswith("---\ntitle: ")
+    assert re.search(r"^## Regions \(\d+\)$", text, re.MULTILINE)
+    assert re.search(r"^## Servers \(\d+\)$", text, re.MULTILINE)
+    assert "https://sparecores.com/server/hcloud/" in text
+    assert client.get("/md/vendors/no-such-vendor.md").status_code == 404
+
+
+def test_server_list():
+    response = client.get("/md/servers.md", params={"vcpus_min": 64, "limit": 5})
+    assert response.status_code == 200
+    rows = [line for line in response.text.splitlines() if line.startswith("| [")]
+    assert len(rows) == 5
+    assert response.text.startswith("Showing 5 items")
+    assert client.get("/md/servers.md", params={"limit": -1}).status_code == 422
+
+
+def test_database_list():
+    response = client.get("/md/databases.md", params={"limit": 3})
+    assert response.status_code == 200
+    rows = [line for line in response.text.splitlines() if line.startswith("| [")]
+    assert len(rows) == 3
+
+
+# ---------------------------------------------------------------------------
+# Compare pages
+# ---------------------------------------------------------------------------
+
+
+def test_compare_servers():
+    response = client.get(
+        "/md/servers/compare.md",
+        params={"server": ["aws/m7g.2xlarge", "aws/m7g.xlarge", "aws/m7g.2xlarge"]},
+    )
+    assert response.status_code == 200
+    assert "link" not in response.headers
+    header = next(
+        line for line in response.text.splitlines() if line.startswith("| Field")
+    )
+    # duplicates are dropped, the order is kept
+    assert [c.strip() for c in header.split("|")[2:-1]] == [
+        "aws/m7g.2xlarge",
+        "aws/m7g.xlarge",
+    ]
+    assert "## Benchmarks" in response.text
+
+
+def test_compare_servers_errors():
+    unknown = client.get(
+        "/md/servers/compare.md", params={"server": ["aws/m7g.2xlarge", "aws/nope"]}
+    )
+    assert unknown.status_code == 404
+    assert unknown.text == "Unknown server(s): aws/nope"
+    with session.sessionmaker as db:
+        servers = db.exec(
+            select(Server).where(Server.vendor_id == "aws").limit(11)
+        ).all()
+    too_many = client.get(
+        "/md/servers/compare.md",
+        params={"server": [f"aws/{s.server_id}" for s in servers]},
+    )
+    assert too_many.status_code == 422
+    assert too_many.headers["content-type"].startswith("text/plain")
+    assert client.get("/md/servers/compare.md").status_code == 422
+
+
+def test_compare_databases():
+    with session.sessionmaker as db:
+        databases = db.exec(
+            select(Database)
+            .where(Database.vendor_id == "aws", Database.status == Status.ACTIVE)
+            .order_by(func.random())
+            .limit(2)
+        ).all()
+    response = client.get(
+        "/md/databases/compare.md",
+        params={"database": [f"aws/{d.api_reference}" for d in databases]},
+    )
+    assert response.status_code == 200
+    assert "### Engine" in response.text
+
+
+@pytest.mark.parametrize(
+    "path,cost",
+    [
+        (SERVER, 3),
+        ("/md/database/aws/x.md", 3),
+        ("/md/vendors/aws.md", 5),
+        ("/md/servers.md", 5),
+        ("/md/servers/compare.md", 10),
+        ("/md/databases/compare.md", 10),
+    ],
+)
+def test_rate_limit_costs(path, cost):
+    from sc_keeper.rate_limit import CUSTOM_RATE_LIMIT_COSTS
+
+    matched = next(
+        c for prefix, c in CUSTOM_RATE_LIMIT_COSTS.items() if path.startswith(prefix)
+    )
+    assert matched == cost
