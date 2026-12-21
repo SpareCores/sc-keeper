@@ -126,7 +126,7 @@ def _is_number(cell: str) -> bool:
         return False
 
 
-MAX_WIDTH = 40
+MAX_WIDTH = 50
 """The widest column padded to align its cells."""
 
 

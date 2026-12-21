@@ -27,7 +27,7 @@ from sc_keeper.markdown.benchmark_tables import (
     render_benchmarks,
 )
 from sc_keeper.markdown.faq import Faq, Link
-from sc_keeper.markdown.format import escape, front_matter, table
+from sc_keeper.markdown.format import MAX_WIDTH, escape, front_matter, table
 
 client = TestClient(app)
 
@@ -49,12 +49,13 @@ def test_escape_keeps_cells_on_one_line():
 
 
 def test_table_aligns_numbers_right_and_caps_padding():
-    text = table(["name", "value"], [["a", "1"], ["bb", "22"], ["c" * 50, "3"]])
+    long = "c" * (MAX_WIDTH + 10)
+    text = table(["name", "value"], [["a", "1"], ["bb", "22"], [long, "3"]])
     lines = text.splitlines()
-    assert lines[1] == "| " + "-" * 40 + " | ----: |"
-    assert lines[2] == "| " + "a".ljust(40) + " |     1 |"
+    assert lines[1] == "| " + "-" * MAX_WIDTH + " | ----: |"
+    assert lines[2] == "| " + "a".ljust(MAX_WIDTH) + " |     1 |"
     # a cell longer than the cap overflows without padding the column
-    assert lines[4].startswith("| " + "c" * 50 + " |")
+    assert lines[4].startswith("| " + long + " |")
 
 
 def test_front_matter_quotes_values():
