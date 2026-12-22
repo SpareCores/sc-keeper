@@ -1,5 +1,4 @@
 import importlib
-from time import sleep
 
 import pytest
 from fastapi.testclient import TestClient
@@ -124,25 +123,27 @@ def test_rate_limit_custom_credit_cost(client_with_rate_limit):
     assert success_count < 4
 
 
-def test_rate_limit_sliding_window(client_with_rate_limit):
+def test_rate_limit_sliding_window(client_with_rate_limit, monkeypatch):
     """Test that rate limiting uses a sliding window (old credits expire after 60 seconds)."""
-    # make requests with 1 second sleep between them to spread them out
-    responses = []
-    for _ in range(15):
-        response = client_with_rate_limit.get("/healthcheck")
-        responses.append(response.status_code)
-        sleep(1)
+    import sc_keeper.rate_limit
 
-    # should have some 200s and some 429s
-    assert 200 in responses
-    assert 429 in responses
+    now = 1_000_000.0
+    monkeypatch.setattr(sc_keeper.rate_limit, "time", lambda: now)
 
-    # wait 50 seconds so the first requests fall out of the 60-second window
-    sleep(50)
+    def statuses(n):
+        return [
+            client_with_rate_limit.get("/healthcheck").status_code for _ in range(n)
+        ]
 
-    # should be able to make a successful request now that credits have recovered
-    response = client_with_rate_limit.get("/healthcheck")
-    assert response.status_code == 200
+    # use the 10 credits in two halves, 30 seconds apart
+    assert statuses(5) == [200] * 5
+    now += 30
+    assert statuses(6) == [200] * 5 + [429]
+    # only the credits of the first half expire after 60 seconds
+    now += 29
+    assert statuses(1) == [429]
+    now += 2
+    assert statuses(6) == [200] * 5 + [429]
 
 
 def test_rate_limit_different_endpoints_share_pool(client_with_rate_limit):
