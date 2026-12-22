@@ -603,6 +603,18 @@ def test_vendors_page():
     assert vendors["hcloud"]["Servers"] == str(len(servers))
     assert "ISO 27001" in vendors["hcloud"]["Compliance"]
     assert vendors["hcloud"]["Page"] == "https://sparecores.com/vendor/hcloud.md"
+    # retired servers and databases are not available, even if they still have prices
+    for name, table_name in (("Servers", "servers"), ("Databases", "databases")):
+        for vendor_id, vendor in vendors.items():
+            response = client.get(
+                f"/{table_name}",
+                params={
+                    "vendor": vendor_id,
+                    "limit": 1,
+                    "add_total_count_header": True,
+                },
+            )
+            assert vendor[name] == response.headers["X-Total-Count"], vendor_id
     # the same number of zones as in the table of the regions
     regions = _first_table(client.get("/text/regions").text)
     for vendor_id, vendor in vendors.items():

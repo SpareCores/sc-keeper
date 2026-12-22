@@ -738,7 +738,7 @@ def database_page(details, meta: dict) -> str:
 
 REGION_TABLE_INTRO = (
     "Zones, servers and databases are the number of currently available ones in the "
-    "region; servers and databases are counted by type."
+    "region; servers and databases are counted by type, if new ones can be ordered."
 )
 
 
@@ -749,7 +749,7 @@ def vendors_page(vendors: list, counts: dict, compliance: dict) -> str:
             front_matter({"title": "Cloud vendors", "url": page_url("vendors")}),
             f"# Cloud vendors ({len(vendors)})",
             "Regions, zones, servers and databases are the number of currently available "
-            "ones; servers and databases are counted by type.",
+            "ones; servers and databases are counted by type, if new ones can be ordered.",
             vendor_table(vendors, counts, compliance),
         )
         + "\n"
@@ -825,11 +825,13 @@ def vendor_page(
         "All server types, whatever their status, with the cheapest current prices in "
         "USD."
     )
-    without_price = sum(s.min_price is None for s in servers)
-    if without_price:
+    unavailable = sum(
+        s.min_price is None or not Status(s.status).is_orderable for s in servers
+    )
+    if unavailable:
         servers_intro += (
-            f" {without_price} of them cannot be ordered now, as they have no current "
-            "price; these are not counted as available."
+            f" {unavailable} of them cannot be ordered now, due to their status or as "
+            "they have no current price; these are not counted as available."
         )
     return (
         join(

@@ -29,7 +29,12 @@ from sc_crawler.tables import (
 from sqlmodel import Session, and_, distinct, func, or_, select
 
 from ..database import get_db
-from ..helpers import get_database_dict, get_server_dict, not_archived
+from ..helpers import (
+    get_database_dict,
+    get_server_dict,
+    not_archived,
+    status_filter,
+)
 from ..limits import heavy_job_dep
 from ..markdown import pages
 from ..markdown.format import page_url
@@ -125,20 +130,47 @@ def pgbench_peak_scores(db: Session, vendor_ids: list[str]) -> dict:
     return {(vendor_id, database_id): score for vendor_id, database_id, score in rows}
 
 
+def orderable(table):
+    """The condition for the servers or databases that can be ordered by their status.
+    They also need an active price."""
+    return status_filter(table.status, only_active=False, only_orderable=True)
+
+
 def vendor_counts(db: Session) -> dict:
-    """The number of active regions and zones, and of servers and databases with active
-    prices, by vendor ID."""
-
-    def count(table, condition) -> dict:
-        query = select(table.vendor_id, func.count()).group_by(table.vendor_id)
-        return dict(db.exec(query.where(condition)).all())
-
+    """The number of active regions and zones, and of servers and databases that can be
+    ordered, by vendor ID."""
+    regions = select(Region.vendor_id, func.count()).where(
+        Region.status == Status.ACTIVE
+    )
+    zones = (
+        select(Zone.vendor_id, func.count())
+        .join(Zone.region)
+        .where(Zone.status == Status.ACTIVE, Region.status == Status.ACTIVE)
+    )
+    # the minimum prices consider the active prices only
+    servers = (
+        select(Server.vendor_id, func.count())
+        .join(
+            ServerExtra,
+            (Server.vendor_id == ServerExtra.vendor_id)
+            & (Server.server_id == ServerExtra.server_id),
+        )
+        .where(orderable(Server), ServerExtra.min_price.isnot(None))
+    )
+    databases = (
+        select(Database.vendor_id, func.count())
+        .join(
+            DatabaseExtra,
+            (Database.vendor_id == DatabaseExtra.vendor_id)
+            & (Database.database_id == DatabaseExtra.database_id),
+        )
+        .where(orderable(Database), DatabaseExtra.min_price.isnot(None))
+    )
     return {
-        "regions": count(Region, Region.status == Status.ACTIVE),
-        "zones": count(Zone, Zone.status == Status.ACTIVE),
-        # the minimum prices consider the active prices only
-        "servers": count(ServerExtra, ServerExtra.min_price.isnot(None)),
-        "databases": count(DatabaseExtra, DatabaseExtra.min_price.isnot(None)),
+        "regions": dict(db.exec(regions.group_by(Region.vendor_id)).all()),
+        "zones": dict(db.exec(zones.group_by(Zone.vendor_id)).all()),
+        "servers": dict(db.exec(servers.group_by(Server.vendor_id)).all()),
+        "databases": dict(db.exec(databases.group_by(Database.vendor_id)).all()),
     }
 
 
@@ -156,13 +188,15 @@ def vendor_compliance(db: Session) -> dict[str, list[str]]:
 
 
 def region_counts(db: Session, vendor_id: str | None = None) -> dict:
-    """The number of active zones, and of servers and databases with active prices, by
+    """The number of active zones, and of servers and databases that can be ordered, by
     (vendor_id, region_id), at one or all vendors."""
 
-    def count(table, column, condition) -> dict:
+    def count(table, column, parent, condition) -> dict:
+        """Count the active records with a `parent` meeting the `condition`."""
         query = (
             select(table.vendor_id, table.region_id, func.count(distinct(column)))
-            .where(condition)
+            .join(parent)
+            .where(table.status == Status.ACTIVE, condition)
             .group_by(table.vendor_id, table.region_id)
         )
         if vendor_id:
@@ -170,14 +204,15 @@ def region_counts(db: Session, vendor_id: str | None = None) -> dict:
         return {(vendor, region): n for vendor, region, n in db.exec(query)}
 
     return {
-        "zones": count(Zone, Zone.zone_id, Zone.status == Status.ACTIVE),
+        "zones": count(Zone, Zone.zone_id, Zone.region, Region.status == Status.ACTIVE),
         "servers": count(
-            ServerPrice, ServerPrice.server_id, ServerPrice.status == Status.ACTIVE
+            ServerPrice, ServerPrice.server_id, ServerPrice.server, orderable(Server)
         ),
         "databases": count(
             DatabasePrice,
             DatabasePrice.database_id,
-            DatabasePrice.status == Status.ACTIVE,
+            DatabasePrice.database,
+            orderable(Database),
         ),
     }
 
