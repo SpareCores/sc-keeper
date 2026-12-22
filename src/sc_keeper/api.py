@@ -1764,13 +1764,21 @@ def check_markdown_list(
         )
 
 
+PRICE_EXTRAS = {
+    "monthly_inbound_traffic": "the selected inbound traffic",
+    "monthly_outbound_traffic": "the selected outbound traffic",
+    "extra_storage_size": "the selected extra storage",
+}
+"""Parameters of the searches that add to the prices of the servers or databases."""
+
+
 def _describe_search(request: Request, response: Response, search, count: int) -> str:
     """The filters, order and page of the results of a `search` function."""
     params = signature(search).parameters
     query = request.query_params
 
     def used(name: str):
-        return query.get(name) or params[name].default
+        return query.get(name, params[name].default)
 
     filters = [
         f"`{name}={value.replace('`', '')}`"
@@ -1788,14 +1796,21 @@ def _describe_search(request: Request, response: Response, search, count: int) -
         results += f", {total} in total"
     if count == limit:
         results += f"; use `limit` (max. {MAX_MARKDOWN_LIST}) and `page` for more"
-    order = OrderDir(used("order_dir")).value
-    return "\n".join(
-        [
-            f"- Filters: {markdown_escape(', '.join(filters))}",
-            f"- Order: `{markdown_escape(used('order_by'))}`, {order}",
-            f"- Results: {results}",
-        ]
-    )
+    order = "none"
+    if used("order_by"):
+        direction = OrderDir(used("order_dir")).value
+        order = f"`{markdown_escape(used('order_by'))}`, {direction}"
+    lines = [
+        f"- Filters: {markdown_escape(', '.join(filters))}",
+        f"- Order: {order}",
+        f"- Results: {results}",
+    ]
+    extras = [
+        text for name, text in PRICE_EXTRAS.items() if query.get(name, "0") != "0"
+    ]
+    if extras:
+        lines.append(f"- Prices: include the cost of {' and '.join(extras)}")
+    return "\n".join(lines)
 
 
 @app.get(
@@ -1808,6 +1823,7 @@ def search_servers_markdown(
     request: Request,
     response: Response,
     best_price_allocation: options.best_price_allocation = BestPriceAllocation.ANY,
+    benchmark_id: options.benchmark_id = None,
     servers: List[ServerPKs] = Depends(search_servers),
 ) -> routers.markdown.MarkdownResponse:
     """The servers matching the filters of `/servers`, as a Markdown table, in the
@@ -1818,7 +1834,7 @@ def search_servers_markdown(
     `Link` header."""
     search = _describe_search(request, response, search_servers, len(servers))
     return routers.markdown.markdown_response(
-        markdown_pages.server_list(servers, search, best_price_allocation)
+        markdown_pages.server_list(servers, search, best_price_allocation, benchmark_id)
     )
 
 
@@ -1831,6 +1847,8 @@ def search_servers_markdown(
 def search_databases_markdown(
     request: Request,
     response: Response,
+    benchmark_id: options.benchmark_id = None,
+    extra_storage_size: options.database_extra_storage_size = 0,
     databases: List[DatabasePKs] = Depends(search_databases),
     db: Session = Depends(get_db),
 ) -> routers.markdown.MarkdownResponse:
@@ -1838,11 +1856,11 @@ def search_databases_markdown(
     the order of the search (cheapest first by default). `limit` is at most 1000, and
     `add_total_count_header=true` adds the number of all matching databases."""
     table = routers.markdown.databases_table(
-        db, databases, with_vendor=True, sort=False
+        db, databases, with_vendor=True, sort=False, benchmark=benchmark_id
     )
     search = _describe_search(request, response, search_databases, len(databases))
     return routers.markdown.markdown_response(
-        markdown_pages.database_list(table, search)
+        markdown_pages.database_list(table, search, bool(extra_storage_size))
     )
 
 

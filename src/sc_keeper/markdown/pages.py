@@ -66,6 +66,10 @@ INBOUND_TRAFFIC_NOTE = "Inbound traffic is free at all vendors."
 DATABASE_STORAGE_NOTE = (
     "Storage might be billed separately, e.g. when the database has no bundled storage."
 )
+DATABASE_LIST_NOTE = (
+    "The prices are the cheapest ones of all high availability configurations, so usually "
+    "without HA."
+)
 
 
 def _status_line(status, details) -> str:
@@ -855,7 +859,7 @@ def vendor_page(
             else "",
             join(
                 f"## Databases ({database_count})",
-                DATABASE_STORAGE_NOTE,
+                f"{DATABASE_LIST_NOTE} {DATABASE_STORAGE_NOTE}",
                 databases_table,
             )
             if databases_table
@@ -868,20 +872,27 @@ def vendor_page(
     )
 
 
-def server_list(servers: list, search: str, best_price) -> str:
-    """The results of a server search. `search` describes the search, and `best_price`
-    is the `BestPriceAllocation` used in it."""
+def server_list(servers: list, search: str, best_price, benchmark: str | None) -> str:
+    """The results of a server search. `search` describes the search, `best_price` is
+    the `BestPriceAllocation` used in it, and `benchmark` names the selected one."""
     text = "No servers found."
     if servers:
-        text = join(efficiency_note(best_price), server_table(servers, True))
+        table = server_table(
+            servers, with_vendor=True, with_monthly=True, benchmark=benchmark
+        )
+        text = join(efficiency_note(best_price), table)
     return join("## Servers", search, text) + "\n"
 
 
-def database_list(databases_table: str, search: str) -> str:
-    """The results of a database search. `search` describes the search."""
+def database_list(databases_table: str, search: str, with_storage: bool) -> str:
+    """The results of a database search. `search` describes the search, and
+    `with_storage` tells if the prices include the storage selected in it."""
     text = "No databases found."
     if databases_table:
-        text = join(DATABASE_STORAGE_NOTE, databases_table)
+        note = DATABASE_LIST_NOTE
+        if not with_storage:
+            note += " " + DATABASE_STORAGE_NOTE
+        text = join(note, databases_table)
     return join("## Databases", search, text) + "\n"
 
 

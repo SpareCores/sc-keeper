@@ -711,6 +711,53 @@ def test_list_describes_the_search():
     assert "divided by the cheapest hourly on-demand price in USD" in text
 
 
+def test_list_tells_the_extra_costs_in_the_prices():
+    params = {"monthly_outbound_traffic": 1000, "extra_storage_size": 500, "limit": 1}
+    note = "the selected outbound traffic and the selected extra storage"
+    servers = client.get("/text/servers", params=params).text
+    assert f"- Prices: include the cost of {note}\n" in servers
+    storage = "Storage might be billed separately"
+    databases = client.get("/text/databases", params={"extra_storage_size": 500}).text
+    assert "- Prices: include the cost of the selected extra storage\n" in databases
+    assert storage not in databases
+    databases = client.get("/text/databases", params={"extra_storage_size": 0}).text
+    assert "- Prices: " not in databases
+    assert storage in databases
+
+
+@pytest.mark.parametrize(
+    "path,benchmark",
+    [
+        ("/text/servers", "stress_ng:bestn"),
+        ("/text/databases", "pgbench:heavy_read_only:peak"),
+    ],
+)
+def test_list_shows_the_selected_benchmark(path, benchmark):
+    params = {
+        "benchmark_id": benchmark,
+        "order_by": "selected_benchmark_score",
+        "order_dir": "desc",
+        "limit": 5,
+    }
+    rows = _first_table(client.get(path, params=params).text)
+    scores = [float(row[benchmark]) for row in rows]
+    assert len(scores) == 5
+    assert scores == sorted(scores, reverse=True)
+    assert all(float(row[f"{benchmark} per USD (best price)"]) > 0 for row in rows)
+
+
+def test_server_list_ordered_by_monthly_price():
+    params = {"best_price_allocation": "MONTHLY", "vendor": "hcloud"}
+    rows = _first_table(client.get("/text/servers", params=params).text)
+    prices = [float(row["On-demand $/month"]) for row in rows]
+    assert prices == sorted(prices)
+
+
+def test_unordered_list():
+    text = client.get("/text/servers", params={"order_by": ""}).text
+    assert "\n- Order: none\n" in text
+
+
 def test_list_describes_the_default_filter_only_when_used():
     text = client.get("/text/databases", params={"only_orderable": False}).text
     assert "- Filters: `only_orderable=false`\n" in text

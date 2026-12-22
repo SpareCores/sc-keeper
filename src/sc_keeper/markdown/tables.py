@@ -49,8 +49,29 @@ def _cpu(server) -> str:
     return name or "-"
 
 
-def server_table(servers: list, with_vendor: bool = False) -> str:
-    """Servers (`ServerWithScore`-like objects) with their specs, SCore and prices."""
+def _benchmark_columns(items: list, benchmark: str) -> tuple[list, list]:
+    """The headers and the cells by row of the benchmark selected in a search."""
+    headers = [benchmark, f"{benchmark} per USD (best price)"]
+    rows = [
+        [
+            number(item.selected_benchmark_score),
+            number(item.selected_benchmark_score_per_price),
+        ]
+        for item in items
+    ]
+    return headers, rows
+
+
+def server_table(
+    servers: list,
+    with_vendor: bool = False,
+    with_monthly: bool = False,
+    benchmark: str | None = None,
+) -> str:
+    """Servers (`ServerWithScore`-like objects) with their specs, SCore and prices.
+
+    `with_monthly` adds the monthly price, and `benchmark` the score of the benchmark
+    selected in a search, by its name."""
     header = ["Server"] + (["Vendor"] if with_vendor else [])
     header += [
         "Family",
@@ -61,16 +82,20 @@ def server_table(servers: list, with_vendor: bool = False) -> str:
         "Architecture",
         "CPU",
         "Memory GiB",
-        "GPU",
+        "Accelerators",
         "Local storage GB",
         "SCore",
         EFFICIENCY,
         "On-demand $/hour",
+        *(["On-demand $/month"] if with_monthly else []),
         "Spot $/hour",
-        "Page",
     ]
+    benchmark_headers, benchmark_rows = [], [[] for _ in servers]
+    if benchmark:
+        benchmark_headers, benchmark_rows = _benchmark_columns(servers, benchmark)
+    header += benchmark_headers + ["Page"]
     rows = []
-    for s in servers:
+    for s, benchmark_cells in zip(servers, benchmark_rows, strict=True):
         row = [s.api_reference] + ([s.vendor_id] if with_vendor else [])
         row += [
             s.family or "-",
@@ -86,7 +111,9 @@ def server_table(servers: list, with_vendor: bool = False) -> str:
             number(s.score),
             number(s.score_per_price),
             price(s.min_price_ondemand),
+            *([price(s.min_price_ondemand_monthly)] if with_monthly else []),
             price(s.min_price_spot),
+            *benchmark_cells,
             page_url("server", s.vendor_id, s.api_reference, md=True),
         ]
         rows.append(row)
@@ -98,11 +125,13 @@ def database_table(
     peak_scores: dict,
     server_references: dict,
     with_vendor: bool = False,
+    benchmark: str | None = None,
 ) -> str:
     """Databases (`DatabaseWithScore`-like objects) with their specs and prices.
 
     `peak_scores` maps (vendor_id, database_id) to the pgbench peak TPM, and
-    `server_references` maps (vendor_id, server_id) to the API reference of servers."""
+    `server_references` maps (vendor_id, server_id) to the API reference of servers.
+    `benchmark` adds the score of the benchmark selected in a search, by its name."""
     header = ["Database"] + (["Vendor"] if with_vendor else [])
     header += [
         "Family",
@@ -115,10 +144,13 @@ def database_table(
         "pgbench peak TPM",
         "On-demand $/hour",
         "On-demand $/month",
-        "Page",
     ]
+    benchmark_headers, benchmark_rows = [], [[] for _ in databases]
+    if benchmark:
+        benchmark_headers, benchmark_rows = _benchmark_columns(databases, benchmark)
+    header += benchmark_headers + ["Page"]
     rows = []
-    for d in databases:
+    for d, benchmark_cells in zip(databases, benchmark_rows, strict=True):
         row = [d.api_reference] + ([d.vendor_id] if with_vendor else [])
         row += [
             d.family or "-",
@@ -131,6 +163,7 @@ def database_table(
             number(peak_scores.get((d.vendor_id, d.database_id))),
             price(d.min_price_ondemand),
             price(d.min_price_ondemand_monthly),
+            *benchmark_cells,
             page_url("database", d.vendor_id, d.api_reference, md=True),
         ]
         rows.append(row)

@@ -218,9 +218,14 @@ def region_counts(db: Session, vendor_id: str | None = None) -> dict:
 
 
 def databases_table(
-    db: Session, databases: list, with_vendor: bool, sort: bool = True
+    db: Session,
+    databases: list,
+    with_vendor: bool,
+    sort: bool = True,
+    benchmark: str | None = None,
 ) -> str:
-    """The table of databases, sorted by engine, family, vCPUs and memory if `sort`."""
+    """The table of databases, sorted by engine, family, vCPUs and memory if `sort`, with
+    the scores of the `benchmark` selected in a search."""
     if not databases:
         return ""
     if sort:
@@ -245,7 +250,11 @@ def databases_table(
         )
     }
     return database_table(
-        databases, peak_scores, server_references, with_vendor=with_vendor
+        databases,
+        peak_scores,
+        server_references,
+        with_vendor=with_vendor,
+        benchmark=benchmark,
     )
 
 
