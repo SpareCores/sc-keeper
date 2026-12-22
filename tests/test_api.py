@@ -5,8 +5,8 @@ from time import time
 
 import pytest
 from fastapi.testclient import TestClient
-from sc_crawler.table_fields import Status
-from sc_crawler.tables import Server
+from sc_crawler.table_fields import Allocation, Status
+from sc_crawler.tables import Server, ServerPrice
 from sqlalchemy.engine import Engine
 from sqlmodel import func, select
 
@@ -283,6 +283,44 @@ def test_server_prices(currency):
         assert response.json()[1]["zone"]
     if currency:
         assert response.json()[1]["currency"] == currency
+
+
+def test_server_prices_monthly():
+    with session.sessionmaker as db:
+        capped = db.exec(
+            select(ServerPrice)
+            .where(ServerPrice.vendor_id == "hcloud")
+            .where(ServerPrice.status == Status.ACTIVE)
+            .where(ServerPrice.allocation == Allocation.ONDEMAND)
+            .where(ServerPrice.price_monthly < ServerPrice.price * 730 * 0.99)
+            .limit(1)
+        ).one()
+    path = f"/server/hcloud/{capped.server_id}/prices"
+    prices = client.get(path, params={"currency": capped.currency}).json()
+    price = next(
+        p
+        for p in prices
+        if (p["region_id"], p["zone_id"], p["allocation"])
+        == (capped.region_id, capped.zone_id, "ondemand")
+    )
+    assert price["price_monthly"] == capped.price_monthly
+    # the monthly price is converted along with the hourly one
+    converted = next(
+        p
+        for p in client.get(path, params={"currency": "HUF"}).json()
+        if (p["region_id"], p["zone_id"], p["allocation"])
+        == (capped.region_id, capped.zone_id, "ondemand")
+    )
+    assert converted["price_monthly"] / price["price_monthly"] == pytest.approx(
+        converted["price"] / price["price"], rel=0.01
+    )
+
+
+def test_server_prices_monthly_is_for_ondemand():
+    prices = client.get("/server/aws/t3.nano/prices").json()
+    assert {p["allocation"] for p in prices} == {"ondemand", "spot"}
+    for p in prices:
+        assert (p["price_monthly"] is not None) == (p["allocation"] == "ondemand")
 
 
 def test_server_benchmarks():

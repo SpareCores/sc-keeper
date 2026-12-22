@@ -49,6 +49,9 @@ New features:
 
 Improvements:
 
+- New `price_monthly` field in `/server/{vendor}/{server}/prices`: the monthly price of
+  on-demand servers for 730 hours, considering the price tiers, e.g. the monthly caps of
+  `hcloud` and `upcloud` (#144)
 - `/server_prices` marked as deprecated in the API docs, as it will be removed: use
   `/servers` for the best price of server types, `/server/{vendor}/{server}/prices`
   for the prices of a server type, and `/table/server_prices` or the `/snapshot`

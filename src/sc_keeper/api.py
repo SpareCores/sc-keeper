@@ -91,6 +91,7 @@ from .references import (
     PriceBreakdown,
     RegionPKs,
     ServerPKs,
+    ServerPriceWithMonthly,
     ServerPriceWithPKs,
     StoragePriceWithPKs,
     TrafficPriceWithPKsWithMonthlyTraffic,
@@ -211,6 +212,9 @@ ServerPKs.model_config["json_schema_extra"]["examples"][0]["score_per_price"] = 
 
 Storage.model_config["json_schema_extra"] = {
     "examples": [example_data["storage"].model_dump()]
+}
+ServerPriceWithMonthly.model_config["json_schema_extra"] = {
+    "examples": [example_data["prices"][0].model_dump() | {"price_monthly": 42}]
 }
 ServerPriceWithPKs.model_config["json_schema_extra"] = {
     "examples": [

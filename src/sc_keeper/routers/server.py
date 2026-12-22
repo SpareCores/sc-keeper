@@ -38,7 +38,12 @@ from ..helpers import (
 from ..markdown.faq import Faq, build_server_faqs
 from ..markdown.format import region_name
 from ..queries import gen_benchmark_query, gen_live_price_query
-from ..references import BestPriceAllocation, ServerFaq, ServerPKs
+from ..references import (
+    BestPriceAllocation,
+    ServerFaq,
+    ServerPKs,
+    ServerPriceWithMonthly,
+)
 from ..validators import check_currency, check_filter_limits
 
 router = APIRouter()
@@ -433,8 +438,11 @@ def get_server_prices(
     currency: options.currency = "USD",
     only_active: options.only_active = True,
     db: Session = Depends(get_db),
-) -> List[ServerPrice]:
-    """Query the prices of a single server by its vendor id and server id."""
+) -> List[ServerPriceWithMonthly]:
+    """Query the prices of a single server by its vendor id and server id.
+
+    On-demand prices include the monthly price (`price_monthly`), which considers the
+    price tiers, e.g. the monthly cap of some vendors."""
     vendor_id, server_id = server_args
 
     check_currency(currency)
@@ -459,7 +467,11 @@ def get_server_prices(
 
     prices = []
     for price in results:
-        price = ServerPrice.model_validate(price.model_dump())
+        # model_dump copies the price tiers, as the currency conversion updates them in
+        # place; it leaves out price_monthly, which is added by sc-keeper
+        price = ServerPriceWithMonthly.model_validate(
+            price.model_dump() | {"price_monthly": price.price_monthly}
+        )
         prices.append(update_server_price_currency(price, currency))
 
     return prices
@@ -521,7 +533,7 @@ class ServerDetails:
 
     server: dict
     vendor: Vendor
-    prices: List[ServerPrice]
+    prices: List[ServerPriceWithMonthly]
     """Prices in USD: the active ones, or the last known ones when none is active."""
     last_known_prices: bool
     benchmarks: List[dict]

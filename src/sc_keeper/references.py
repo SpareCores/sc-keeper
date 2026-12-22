@@ -435,6 +435,14 @@ class RegionBaseWithPKs(RegionBase):
     country: CountryBase
 
 
+class ServerPriceWithMonthly(ServerPriceBase):
+    price_monthly: Optional[float] = Field(
+        default=None,
+        description="Monthly price of on-demand servers for 730 hours, considering "
+        "the price tiers (e.g. monthly caps). Empty for spot and inactive prices.",
+    )
+
+
 class ServerPriceWithPKs(ServerPriceBase):
     price_monthly: Optional[float] = None
     vendor: VendorBase
