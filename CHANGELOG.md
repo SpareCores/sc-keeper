@@ -100,7 +100,11 @@ Fixes:
   databases without a value (#140)
 - `score` of `/servers` (with `only_orderable=false`) and the `similar_servers` endpoint
   is filled in for the servers with benchmark scores but without a current price, so
-  the `benchmark_score_stressng_cpu_min` filter and the `score` method also find these
+  the `benchmark_score_stressng_cpu_min` filter and the `score` method also find these;
+  so is `selected_benchmark_score` of `/servers` (#144)
+- `min_price_spot`, `min_price_ondemand` and the other prices of `/servers` and
+  `/databases` filtered by `countries`, `regions` or `vendor_regions` are empty when there
+  is no such price in the selected regions, instead of showing the price of another region
   (#144)
 
 ## November 2026

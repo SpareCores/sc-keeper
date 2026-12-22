@@ -1115,14 +1115,22 @@ def search_servers(
         server_extra = next(items)
         benchmark_score = next(items) if benchmark_id else None
         if live_price_query is not None:
-            lp_min, lp_spot, lp_ondemand, lp_monthly = (
+            (
+                compute_min_price,
+                compute_min_price_spot,
+                compute_min_price_ondemand,
+                compute_min_price_ondemand_monthly,
+            ) = (
                 next(items),
                 next(items),
                 next(items),
                 next(items),
             )
         else:
-            lp_min = lp_spot = lp_ondemand = lp_monthly = None
+            compute_min_price = server_extra.min_price
+            compute_min_price_spot = server_extra.min_price_spot
+            compute_min_price_ondemand = server_extra.min_price_ondemand
+            compute_min_price_ondemand_monthly = server_extra.min_price_ondemand_monthly
         traffic_inbound_monthly_price = (
             next(items) or 0 if inbound_traffic_query is not None else 0
         )
@@ -1146,21 +1154,6 @@ def search_servers(
 
         with suppress(Exception):
             server.score = server_extra.score
-            compute_min_price = lp_min if lp_min is not None else server_extra.min_price
-            compute_min_price_spot = (
-                lp_spot if lp_spot is not None else server_extra.min_price_spot
-            )
-            compute_min_price_ondemand = (
-                lp_ondemand
-                if lp_ondemand is not None
-                else server_extra.min_price_ondemand
-            )
-            compute_min_price_ondemand_monthly = (
-                lp_monthly
-                if lp_monthly is not None
-                else server_extra.min_price_ondemand_monthly
-            )
-
             server.min_price_spot = add_extra_to_price(
                 compute_min_price_spot, extra_hourly_price, _PRICE_NDIGITS
             )
@@ -1682,9 +1675,19 @@ def search_databases(
         database_extra = next(items)
         benchmark_score = next(items) if benchmark_query is not None else None
         if live_price_query is not None:
-            lp_min, lp_ondemand, lp_monthly = next(items), next(items), next(items)
+            (
+                compute_min_price,
+                compute_min_price_ondemand,
+                compute_min_price_ondemand_monthly,
+            ) = next(items), next(items), next(items)
         else:
-            lp_min = lp_ondemand = lp_monthly = None
+            compute_min_price = database_extra and database_extra.min_price
+            compute_min_price_ondemand = (
+                database_extra and database_extra.min_price_ondemand
+            )
+            compute_min_price_ondemand_monthly = (
+                database_extra and database_extra.min_price_ondemand_monthly
+            )
         extra_storage_monthly_price = (
             next(items) or 0 if storage_query is not None else 0
         )
@@ -1693,20 +1696,6 @@ def search_databases(
         database = DatabasePKs.model_validate(database_data)
 
         with suppress(Exception):
-            compute_min_price = (
-                lp_min if lp_min is not None else database_extra.min_price
-            )
-            compute_min_price_ondemand = (
-                lp_ondemand
-                if lp_ondemand is not None
-                else database_extra.min_price_ondemand
-            )
-            compute_min_price_ondemand_monthly = (
-                lp_monthly
-                if lp_monthly is not None
-                else database_extra.min_price_ondemand_monthly
-            )
-
             database.min_price_ondemand = add_extra_to_price(
                 compute_min_price_ondemand,
                 extra_storage_hourly_price,
