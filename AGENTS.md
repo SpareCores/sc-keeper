@@ -499,6 +499,11 @@ Tests use `pytest` with FastAPI's `TestClient`:
 # run all tests (needs the "testing" and "security" extras)
 pytest src/ tests/ --doctest-modules -v
 
+# selected tests on a small copy of the database, for quick checks while developing:
+# starts in a few seconds instead of about 30; the snapshot and data version tests need
+# the full database
+SC_DATA_DB_PATH=$(python tests/small_db.py) pytest tests/test_markdown.py
+
 # via tox (Python 3.12 and 3.13)
 tox
 
