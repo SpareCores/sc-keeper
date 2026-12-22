@@ -213,6 +213,16 @@ def test_prices_show_the_api_reference_of_the_regions():
     assert not re.search(r"^- Cheapest .*\(\d+\)$", text, re.MULTILINE)
 
 
+def _has_active_price():
+    return (
+        select(ServerPrice.server_id)
+        .where(ServerPrice.vendor_id == Server.vendor_id)
+        .where(ServerPrice.server_id == Server.server_id)
+        .where(ServerPrice.status == Status.ACTIVE)
+        .exists()
+    )
+
+
 def test_inactive_server_page_shows_last_known_prices():
     has_price = (
         select(ServerPrice.server_id)
@@ -229,6 +239,7 @@ def test_inactive_server_page_shows_last_known_prices():
         select(Server)
         .where(Server.status == Status.INACTIVE)
         .where(has_price.exists(), ~has_description.exists())
+        .where(~_has_active_price())
     )
     path = f"/server/{server.vendor_id}/{server.api_reference}"
     text = client.get(f"/text{path}").text
@@ -288,12 +299,6 @@ def test_shared_benchmark_text_is_shown_once():
 
 def test_server_without_active_prices_is_not_available():
     """The prices tell if a server can be ordered, whatever its status says."""
-    active_price = (
-        select(ServerPrice.server_id)
-        .where(ServerPrice.vendor_id == Server.vendor_id)
-        .where(ServerPrice.server_id == Server.server_id)
-        .where(ServerPrice.status == Status.ACTIVE)
-    )
     any_price = (
         select(ServerPrice.server_id)
         .where(ServerPrice.vendor_id == Server.vendor_id)
@@ -302,7 +307,7 @@ def test_server_without_active_prices_is_not_available():
     server = _first(
         select(Server)
         .where(Server.status == Status.ACTIVE)
-        .where(~active_price.exists())
+        .where(~_has_active_price())
         .where(any_price.exists())
     )
     if server is None:
@@ -312,27 +317,53 @@ def test_server_without_active_prices_is_not_available():
     assert "currently not available to order" in price
 
 
-def test_retired_server_with_prices():
-    """Retired servers cannot be ordered, but still have prices for a while, for the
-    customers running them."""
+@pytest.mark.parametrize(
+    "status,note,price_note,regions_note",
+    [
+        (
+            Status.RETIRED,
+            "new ones cannot be ordered, the prices are for those still running",
+            "but there are still prices for the customers running them",
+            "cannot be ordered anymore, but still has prices in",
+        ),
+        (
+            Status.INACTIVE,
+            "currently not available to order, although prices are still published",
+            "although their prices are still published",
+            "currently cannot be ordered, but still has prices in",
+        ),
+    ],
+)
+def test_server_with_prices_that_cannot_be_ordered(
+    status, note, price_note, regions_note
+):
+    """Retired servers still have prices for a while, for the customers running them, and
+    inactive ones might be available again."""
     server = _first(
-        select(Server)
-        .join(
-            ServerExtra,
-            (Server.vendor_id == ServerExtra.vendor_id)
-            & (Server.server_id == ServerExtra.server_id),
-        )
-        .where(Server.status == Status.RETIRED, ServerExtra.min_price.isnot(None))
+        select(Server).where(Server.status == status).where(_has_active_price())
     )
     if server is None:
-        pytest.skip("no retired server with active prices in this sc-data")
+        pytest.skip(f"no {status.value} server with active prices in this sc-data")
     path = f"/server/{server.vendor_id}/{server.api_reference}"
     text = client.get(f"/text{path}").text
-    assert re.search(r"^- Status: retired \(new ones cannot be ordered", text, re.M)
+    assert f"- Status: {status.value} ({note})\n" in text
     assert re.search(r"^- Cheapest ", text, re.MULTILINE)
     faqs = {f["id"]: f["answer"] for f in client.get(f"{path}/faq").json()}
-    assert "servers cannot be ordered, but there are still prices" in faqs["price"]
-    assert "cannot be ordered anymore, but still has prices in" in faqs["regions"]
+    assert price_note in faqs["price"]
+    assert regions_note in faqs["regions"]
+
+
+def test_block_storage_is_mentioned_only_if_it_can_be_attached():
+    for condition, expected in (
+        (func.json_array_length(Server.compatible_storage_ids) > 0, True),
+        (func.json_array_length(Server.compatible_storage_ids) == 0, False),
+    ):
+        server = _first(
+            select(Server).where(condition, Server.status != Status.ARCHIVED)
+        )
+        path = f"/server/{server.vendor_id}/{server.api_reference}/faq"
+        specs = next(f["answer"] for f in client.get(path).json() if f["id"] == "specs")
+        assert ("Additional block storage can be attached" in specs) == expected
 
 
 def test_unknown_server_is_plain_text_404():
@@ -525,6 +556,22 @@ def test_underlying_server_is_shown_by_api_reference():
         compare,
         re.MULTILINE,
     )
+
+
+def test_database_page_shows_the_exact_sla_and_retirement_date():
+    database = _first(select(Database).where(Database.sla > 99.99))
+    text = client.get(
+        f"/text/database/{database.vendor_id}/{database.api_reference}"
+    ).text
+    assert f"- SLA: {database.sla}%\n" in text
+    database = _first(select(Database).where(Database.retirement_date.isnot(None)))
+    path = f"{database.vendor_id}/{database.api_reference}"
+    retirement = str(database.retirement_date)
+    assert (
+        f"- Retirement date: {retirement}" in client.get(f"/text/database/{path}").text
+    )
+    compare = client.get("/text/databases/compare", params={"database": path}).text
+    assert re.search(rf"^\| Retirement date +\| {retirement}", compare, re.MULTILINE)
 
 
 def _unavailable_database():

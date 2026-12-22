@@ -79,17 +79,25 @@ def _status_line(status, details) -> str:
         return value(status)
     if status.is_orderable:
         note = "no current price, so not available to order"
-    elif has_price:
+    elif status == Status.RETIRED and has_price:
         note = "new ones cannot be ordered, the prices are for those still running"
+    elif has_price:
+        note = "currently not available to order, although prices are still published"
     else:
         note = "not available to order"
     return f"{value(status)} ({note})"
 
 
-def _with_unit(text: str, unit: str | None) -> str:
-    if text == "-" or not unit:
-        return text
-    return f"{text}%" if unit == "%" else f"{text} {unit}"
+def _with_unit(x, unit: str | None) -> str:
+    if x is None or not unit:
+        return value(x)
+    # not rounded, as an SLA of 99.999% is not 100%
+    return f"{x:.15g}%" if unit == "%" else f"{value(x)} {unit}"
+
+
+def _storage(size, storage_type) -> str:
+    text = f"{quantity(size)} GB"
+    return f"{text} {value(storage_type)}" if storage_type else text
 
 
 def _disk(disk: dict) -> str:
@@ -103,7 +111,7 @@ def _disk(disk: dict) -> str:
     ]:
         if disk.get(key):
             details.append(f"max. {quantity(disk[key])} {unit}")
-    text = f"{quantity(disk.get('size'))} GB {value(disk.get('storage_type'))}"
+    text = _storage(disk.get("size"), disk.get("storage_type"))
     return f"{text} ({', '.join(details)})" if details else text
 
 
@@ -130,7 +138,7 @@ def _spec_value(field: dict, x) -> str:
             describe(d if isinstance(d, dict) else d.model_dump()) for d in x
         )
         return ", ".join(f"{count}x {device}" for device, count in devices.items())
-    return _with_unit(value(x), field.get("unit"))
+    return _with_unit(x, field.get("unit"))
 
 
 def _spec_bullets(server: dict, fields: list[dict], category: str) -> str:
@@ -287,19 +295,20 @@ def server_page(details, server_fields: list[dict], meta: dict) -> str:
 
     storage = "none"
     if s.get("storage_size"):
-        storage = f"{quantity(s['storage_size'])} GB {value(s.get('storage_type'))}"
+        storage = _storage(s["storage_size"], s.get("storage_type"))
     accelerators = "none"
     if s.get("accelerator_count"):
-        accelerators = (
-            f"{quantity(s['accelerator_count'])}x "
-            f"{s.get('accelerator_model') or s.get('accelerator_family') or ''}"
-            f" ({value(s.get('accelerator_type'))}"
-            + (
-                f", {quantity(s['accelerator_memory_total'] / 1024)} GiB memory)"
-                if s.get("accelerator_memory_total")
-                else ")"
-            )
+        accelerators = f"{quantity(s['accelerator_count'])}x " + (
+            s.get("accelerator_model") or s.get("accelerator_family") or "unknown model"
         )
+        accelerator_details = []
+        if s.get("accelerator_type"):
+            accelerator_details.append(value(s["accelerator_type"]))
+        if s.get("accelerator_memory_total"):
+            memory = quantity(s["accelerator_memory_total"] / 1024)
+            accelerator_details.append(f"{memory} GiB memory")
+        if accelerator_details:
+            accelerators += f" ({', '.join(accelerator_details)})"
     cpu = ", ".join(
         x
         for x in (
@@ -384,8 +393,8 @@ def server_page(details, server_fields: list[dict], meta: dict) -> str:
     )
 
     traffic = (
-        f"{INBOUND_TRAFFIC_NOTE} Outbound traffic beyond the included amount is "
-        "charged per GB, by region: "
+        f"{INBOUND_TRAFFIC_NOTE} Outbound traffic beyond the included amount might be "
+        "charged per GB, depending on the region: "
         f"{KEEPER_URL}/traffic_prices?vendor={s['vendor_id']}&limit=-1"
     )
     specs = [
@@ -463,6 +472,8 @@ def server_page(details, server_fields: list[dict], meta: dict) -> str:
     )
 
 
+DATABASE_METADATA = ["family", "series", "retirement_date"]
+
 DATABASE_SPEC_SECTIONS = [
     (
         "Engine",
@@ -531,7 +542,7 @@ def _field_name(field: str) -> str:
 
 def _database_bullets(database: dict, fields: list[str]) -> str:
     return bullets(
-        (_field_name(f), _with_unit(value(database.get(f)), DATABASE_UNITS.get(f)))
+        (_field_name(f), _with_unit(database.get(f), DATABASE_UNITS.get(f)))
         for f in fields
     )
 
@@ -678,7 +689,7 @@ def database_page(details, meta: dict) -> str:
     )
     specs = [
         join(f"### {title}", _database_bullets(d, fields))
-        for title, fields in DATABASE_SPEC_SECTIONS
+        for title, fields in [("Metadata", DATABASE_METADATA)] + DATABASE_SPEC_SECTIONS
     ]
     storages = bullets(
         (
@@ -974,7 +985,7 @@ def compare_databases(databases: list, meta: dict) -> str:
     )
     sections = []
     for title, fields in [
-        ("Metadata", ["display_name", "family", "status", "server_id"])
+        ("Metadata", ["display_name", "status", "server_id"] + DATABASE_METADATA)
     ] + DATABASE_SPEC_SECTIONS:
         rows = []
         for field in fields:
@@ -984,9 +995,7 @@ def compare_databases(databases: list, meta: dict) -> str:
             if all(v in (None, [], "") for v in values):
                 continue
             unit = DATABASE_UNITS.get(field)
-            rows.append(
-                [_field_name(field)] + [_with_unit(value(v), unit) for v in values]
-            )
+            rows.append([_field_name(field)] + [_with_unit(v, unit) for v in values])
         if rows:
             sections.append(join(f"### {title}", table(header, rows)))
     current_prices = [[] if d.last_known_prices else d.prices for d in databases]

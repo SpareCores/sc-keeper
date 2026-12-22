@@ -150,26 +150,36 @@ def _specs(server: dict) -> str:
         if accelerators
         else "no accelerators"
     )
-    return text + ". Additional block storage can be attached as needed."
+    text += "."
+    if server.get("compatible_storage_ids"):
+        text += " Additional block storage can be attached as needed."
+    return text
 
 
 def _speed(server: dict, benchmarks: list[dict]) -> str:
+    benchmark_count = len({b["benchmark_id"] for b in benchmarks})
     return (
-        f"We have run {len({b['benchmark_id'] for b in benchmarks})} benchmarks on "
-        f"the {server['display_name']} server, and collected {len(benchmarks)} "
-        "performance metrics. "
+        f"We have run {_plural(benchmark_count, 'benchmark')} on the "
+        f"{server['display_name']} server, and collected "
+        f"{_plural(len(benchmarks), 'performance metric')}. "
         "Depending on your use case, you might want to look at our memory bandwidth, "
         "compression or OpenSSL speed benchmarks, among others."
     )
 
 
-def _still_running(server: dict) -> str:
-    """Notes that a server has prices, but only for the customers already running it."""
-    if Status(server["status"]).is_orderable:
+def _not_orderable(server: dict) -> str:
+    """Notes that a server with prices cannot be ordered."""
+    status = Status(server["status"])
+    if status.is_orderable:
         return ""
+    if status == Status.RETIRED:
+        return (
+            f"New {server['display_name']} servers cannot be ordered, but there are "
+            "still prices for the customers running them. "
+        )
     return (
-        f"New {server['display_name']} servers cannot be ordered, but there are still "
-        "prices for the customers running them. "
+        f"New {server['display_name']} servers currently cannot be ordered, although "
+        "their prices are still published. "
     )
 
 
@@ -185,7 +195,7 @@ def _price(server: dict, prices: list, available: bool) -> str:
             f"pricing started at {_starting_prices(prices)}, based on the prices in "
             f"{where}, and the highest price was {highest}."
         )
-    return _still_running(server) + (
+    return _not_orderable(server) + (
         f"The pricing for {name} servers starts at {_starting_prices(prices)}, but the "
         "actual price depends on the selected region and zone: currently, we track the "
         f"prices in {where}, and the highest price is {highest}."
@@ -260,15 +270,17 @@ def build_server_faqs(
         ]
     faqs.append(Faq("provider", f"Who is the provider of the {name} server?", provider))
     if region_names:
-        orderable = Status(server["status"]).is_orderable
+        status = Status(server["status"])
         if not available:
             availability = (
                 "is currently not available to order. It was last available in"
             )
-        elif orderable:
+        elif status.is_orderable:
             availability = "is available in"
-        else:
+        elif status == Status.RETIRED:
             availability = "cannot be ordered anymore, but still has prices in"
+        else:
+            availability = "currently cannot be ordered, but still has prices in"
         faqs.append(
             Faq(
                 "regions",
@@ -304,8 +316,8 @@ def build_server_faqs(
             reason = "have the closest performance, measured by the multi-core SCore: "
         else:
             reason = (
-                "have similar specs (accelerators, vCPUs and memory), as we have not "
-                f"measured the performance of {name}: "
+                "have similar specs (accelerators, vCPUs and memory), as we have no "
+                f"SCore for {name}: "
             )
         faqs.append(
             Faq(
