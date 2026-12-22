@@ -279,7 +279,7 @@ def server_page(details, server_fields: list[dict], meta: dict) -> str:
 
     traffic = (
         "Traffic beyond the included amount is charged per GB, by region: "
-        f"{KEEPER_URL}/traffic_prices?vendor={s['vendor_id']}"
+        f"{KEEPER_URL}/traffic_prices?vendor={s['vendor_id']}&limit=-1"
     )
     specs = [
         join(

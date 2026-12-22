@@ -8,7 +8,7 @@ import re
 
 import pytest
 from fastapi.testclient import TestClient
-from sc_crawler.table_fields import ResourceType, Status
+from sc_crawler.table_fields import ResourceType, Status, TrafficDirection
 from sc_crawler.tables import (
     Benchmark,
     BenchmarkScore,
@@ -16,6 +16,7 @@ from sc_crawler.tables import (
     Region,
     Server,
     ServerPrice,
+    TrafficPrice,
 )
 from sqlmodel import func, select
 
@@ -159,6 +160,20 @@ def test_server_page_by_api_reference_and_id_is_the_same():
     assert (
         f"/server/{server.vendor_id}/{server.api_reference}>" in by_id.headers["link"]
     )
+
+
+def test_traffic_prices_link_lists_all_regions():
+    path = re.search(r"\S+(/traffic_prices\?\S+)", client.get(SERVER).text).group(1)
+    prices = client.get(path).json()
+    with session.sessionmaker as db:
+        expected = db.exec(
+            select(func.count())
+            .select_from(TrafficPrice)
+            .where(TrafficPrice.vendor_id == "aws")
+            .where(TrafficPrice.direction == TrafficDirection.OUT)
+            .where(TrafficPrice.status == Status.ACTIVE)
+        ).one()
+    assert len(prices) == expected > 10
 
 
 def test_prices_show_the_api_reference_of_the_regions():
