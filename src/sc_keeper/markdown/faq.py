@@ -58,11 +58,10 @@ def storage_text(size_gb) -> str:
     return f"{number(size_gb / 1000, 3)} TB"
 
 
-def server_link(server, with_vendor: bool = False) -> Link:
-    """A link to the sparecores.com page of a server (a dict or a model)."""
-    get = server.get if isinstance(server, dict) else server.__getattribute__
-    text = get("display_name") + (f" ({get('vendor_id')})" if with_vendor else "")
-    parts = ("server", get("vendor_id"), get("api_reference"))
+def server_link(server) -> Link:
+    """A link to the sparecores.com page of a server."""
+    text = f"{server.display_name} ({server.vendor_id})"
+    parts = ("server", server.vendor_id, server.api_reference)
     return Link(text, page_url(*parts), page_url(*parts, md=True))
 
 
@@ -209,7 +208,6 @@ def build_server_faqs(
     available: bool,
     benchmarks: list[dict],
     region_names: list[str],
-    zone_count: int,
     similar_by_family: list,
     family_size: int,
     similar_by_specs: list,
@@ -226,7 +224,6 @@ def build_server_faqs(
             the customers running it.
         benchmarks: the benchmark scores of the server.
         region_names: display names of the regions with prices.
-        zone_count: number of zones with prices.
         similar_by_family: other sizes in the same series, or the closest in the family.
         family_size: number of all other sizes in the series or family.
         similar_by_specs: servers with similar accelerators, vCPUs and memory.
@@ -271,6 +268,7 @@ def build_server_faqs(
     faqs.append(Faq("provider", f"Who is the provider of the {name} server?", provider))
     if region_names:
         status = Status(server["status"])
+        zone_count = len({(p.region_id, p.zone_id) for p in prices})
         if not available:
             availability = (
                 "is currently not available to order. It was last available in"
@@ -347,5 +345,5 @@ def _link_list(servers: list) -> list:
     for i, server in enumerate(servers):
         if i:
             pieces.append(", ")
-        pieces.append(server_link(server, with_vendor=True))
+        pieces.append(server_link(server))
     return pieces

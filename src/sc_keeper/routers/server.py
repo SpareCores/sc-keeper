@@ -565,7 +565,6 @@ class ServerDetails:
         region_names = sorted(
             region_name(self.regions[r]) for r in region_ids if r in self.regions
         )
-        zone_count = len({(p.region_id, p.zone_id) for p in self.prices})
         return build_server_faqs(
             self.server,
             self.vendor,
@@ -573,7 +572,6 @@ class ServerDetails:
             not self.last_known_prices,
             self.benchmarks,
             region_names,
-            zone_count,
             self.similar_by_family,
             self.family_size,
             self.similar_by_specs,

@@ -32,9 +32,6 @@ from sc_crawler.table_bases import BenchmarkBase
 
 from .format import escape, join, number, table
 
-SINGLE_RESOURCE = None
-"""The resource label of a page about a single server or database."""
-
 
 @dataclass
 class Resource:
@@ -197,7 +194,7 @@ class Values:
     def select(self, ids: list[str], meta) -> list[str]:
         return ids
 
-    def render(self, ids, resources: list[Resource], meta, level: int) -> str:
+    def render(self, ids, resources: list[Resource], meta) -> str:
         if len(resources) == 1:
             scores = resources[0].by_benchmark()
             lines = []
@@ -303,7 +300,7 @@ class Grid:
             ],
         )
 
-    def render(self, ids, resources: list[Resource], meta, level: int) -> str:
+    def render(self, ids, resources: list[Resource], meta) -> str:
         single = len(resources) == 1
         row_names = self.rows if single else self.rows + self.columns
         column_names = self.columns if single else []
@@ -362,7 +359,7 @@ class Grid:
                         f"{n}: {_config_label(x)}"
                         for n, x in zip(self.split, split_key)
                     )
-                heading = "#" * (level + 1) + " " + title
+                heading = "#### " + title
             # the notes of the scores of a grid are per measurement details (e.g. CPU
             # usage), shown on hover on sparecores.com, so they are left out
             blocks += [heading, table(headers, rows)]
@@ -386,7 +383,7 @@ class WorkloadProfiles:
     def _title(meta, benchmark_id: str) -> str:
         return meta[benchmark_id].name.removeprefix("Workload profile:").strip()
 
-    def render(self, ids, resources: list[Resource], meta, level: int) -> str:
+    def render(self, ids, resources: list[Resource], meta) -> str:
         median = "Scores are relative to the fleet median of 1.0."
         if len(resources) > 1:
             by_resource = [r.by_benchmark() for r in resources]
@@ -448,7 +445,7 @@ class WorkloadProfiles:
             if all(row[-1] == "-" for row in rows):  # no notes
                 header, rows = header[:-1], [row[:-1] for row in rows]
             blocks += [
-                "#" * (level + 1) + " " + self._title(meta, benchmark_id),
+                "#### " + self._title(meta, benchmark_id),
                 f"- Score: {number(score['score'])}",
                 escape(benchmark.description or ""),
                 f"> **Note:** {escape(score['note'])}" if score.get("note") else "",
@@ -496,8 +493,8 @@ def assign_benchmarks(benchmark_ids, meta: dict) -> list[tuple]:
     return assigned
 
 
-def render_benchmarks(resources: list[Resource], meta: dict, level: int = 3) -> str:
-    """The benchmark sections for one or more resources, `level` deep headings.
+def render_benchmarks(resources: list[Resource], meta: dict) -> str:
+    """The benchmark sections for one or more resources.
 
     `meta` maps benchmark IDs to their `Benchmark` metadata."""
     benchmark_ids = {
@@ -511,13 +508,10 @@ def render_benchmarks(resources: list[Resource], meta: dict, level: int = 3) -> 
         shared_text, section_meta = _extract_shared_text(blocks, meta)
         sections.append(
             join(
-                "#" * level + " " + section.title,
+                "### " + section.title,
                 section.text,
                 shared_text,
-                *(
-                    block.render(ids, resources, section_meta, level)
-                    for block, ids in blocks
-                ),
+                *(block.render(ids, resources, section_meta) for block, ids in blocks),
             )
         )
     if not sections:

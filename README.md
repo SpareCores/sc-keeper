@@ -49,6 +49,11 @@ Furthermore, the number of concurrent heavy jobs can be limited to avoid overloa
 - `HEAVY_JOBS_MAX_CONCURRENT` - Maximum number of concurrent heavy jobs (default: `2`)
 - `HEAVY_JOBS_ACQUIRE_TIMEOUT_SEC` - Timeout in seconds for acquiring a heavy job permit (default: `2.0`)
 
+The links in the text copies of the web pages (`/text`) and the server FAQ point to:
+
+- `WWW_BASE_URL` - Base URL of the website (default: `https://sparecores.com`)
+- `KEEPER_BASE_URL` - Public base URL of this API (default: `https://keeper.sparecores.net`)
+
 The `/snapshot` endpoints serve files built when a database is loaded, kept on
 local disk, and optionally shared between instances through S3 (needs the `s3`
 extra), where the first instance that loads a database uploads them and the

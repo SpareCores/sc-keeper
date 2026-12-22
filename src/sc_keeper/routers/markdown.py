@@ -268,8 +268,7 @@ def server_markdown(
     """The sparecores.com page of a server as Markdown: summary, specs, prices per
     region, benchmark results, similar servers and FAQ. Servers of any status (but
     archived) have a page."""
-    server_id = get_server_dict(vendor, server)["server_id"]
-    details = get_server_details(request, vendor, server_id, db)
+    details = get_server_details(request, vendor, server, db)
     text = pages.server_page(
         details, table_metadata_server(db)["fields"], benchmark_meta(db)
     )
@@ -287,8 +286,7 @@ def database_markdown(
     """The sparecores.com page of a managed database as Markdown: summary, specs,
     prices per region and high availability setup, and benchmark results. Databases of
     any status (but archived) have a page."""
-    database_id = get_database_dict(vendor, database)["database_id"]
-    details = get_database_details(request, vendor, database_id, db)
+    details = get_database_details(request, vendor, database, db)
     text = pages.database_page(details, benchmark_meta(db))
     d = details.database
     return markdown_response(text, page_url("database", vendor, d["api_reference"]))
