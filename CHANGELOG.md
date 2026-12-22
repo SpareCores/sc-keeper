@@ -28,7 +28,7 @@ New features:
 
 - Text copies (in Markdown) of the sparecores.com data pages for LLMs and agents,
   under `/text` plus the page's path: `/text/server/{vendor}/{server}`,
-  `/text/database/{vendor}/{database}` and `/text/vendors/{vendor}` (any status but
+  `/text/database/{vendor}/{database}` and `/text/vendor/{vendor}` (any status but
   archived), `/text/servers` and `/text/databases` (the filters of `/servers` and
   `/databases` as a table, at most 1000 rows), and `/text/servers/compare` and
   `/text/databases/compare` (up to 10 servers or databases side by side). They return

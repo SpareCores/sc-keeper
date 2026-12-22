@@ -120,7 +120,7 @@ Credit-based rate limiting with a 1-minute sliding window:
 - Default: 300 credits/minute
 - Cost per request: 1 credit (standard) with some exceptions for heavier
   queries, e.g. `/servers` (3 credits), `/server_prices` (5 credits) or the
-  Markdown pages (3 to 10 credits)
+  `/text` pages (3 to 10 credits)
 - Tracking: per authenticated user or IP address
 - Headers: `X-RateLimit-Limit` (credits per window), `X-RateLimit-Window`
   (the window's length in seconds), `X-RateLimit-Cost` (credits charged for

@@ -386,7 +386,7 @@ app.include_router(routers.ai.router, prefix="/ai", tags=["AI Helpers"])
 async def markdown_http_exception_handler(
     request: Request, exc: StarletteHTTPException
 ):
-    """Errors of the Markdown pages as plain text, the others as JSON."""
+    """Errors of the text pages as plain text, the others as JSON."""
     if request.url.path.startswith("/text/"):
         return PlainTextResponse(
             str(exc.detail), status_code=exc.status_code, headers=exc.headers
@@ -398,7 +398,7 @@ async def markdown_http_exception_handler(
 async def markdown_validation_exception_handler(
     request: Request, exc: RequestValidationError
 ):
-    """Invalid parameters of the Markdown pages as plain text, the others as JSON."""
+    """Invalid parameters of the text pages as plain text, the others as JSON."""
     if request.url.path.startswith("/text/"):
         errors = "\n".join(
             f"{'.'.join(str(x) for x in e['loc'])}: {e['msg']}" for e in exc.errors()
@@ -1756,10 +1756,11 @@ def check_markdown_list_limit(
     limit: options.limit = 25,
 ) -> None:
     """Refuse a Markdown table longer than `MAX_MARKDOWN_LIST` rows before the search."""
-    if limit < 0 or limit > MAX_MARKDOWN_LIST:
+    # 0 means no limit in the searches
+    if limit < 1 or limit > MAX_MARKDOWN_LIST:
         raise HTTPException(
             status_code=422,
-            detail=f"limit must be between 0 and {MAX_MARKDOWN_LIST}.",
+            detail=f"limit must be between 1 and {MAX_MARKDOWN_LIST}.",
         )
 
 

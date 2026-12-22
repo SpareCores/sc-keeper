@@ -450,7 +450,7 @@ Environment variables (all optional unless noted; never commit real values):
 | `AUTH_TOKEN_VALIDATION_CEL`, `AUTH_TOKEN_EXTRA_FIELDS_CEL` | CEL rules for validating tokens and extracting user fields, applied to token introspection only (not JWT or API keys) |
 | `SNAPSHOT_DIR`, `SNAPSHOT_S3_URI`, `SNAPSHOT_LOCAL_RETENTION_SECONDS`, `SNAPSHOT_REQUEST_WAIT_SECONDS` | Snapshot storage |
 | `SENTRY_DSN` | Enable Sentry |
-| `WWW_BASE_URL`, `KEEPER_BASE_URL` | Links in the Markdown pages (default: `https://sparecores.com`, `https://keeper.sparecores.net`) |
+| `WWW_BASE_URL`, `KEEPER_BASE_URL` | Links in the `/text` pages (default: `https://sparecores.com`, `https://keeper.sparecores.net`) |
 
 For the full list: `grep -rhoE 'environ(\.get)?\(\s*"[A-Z_]+"' src/`, and see
 `auth.py` for all `AUTH_*` options.

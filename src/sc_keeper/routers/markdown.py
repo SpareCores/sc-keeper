@@ -178,7 +178,7 @@ def database_markdown(
 
 
 @router.get(
-    "/vendors/{vendor}",
+    "/vendor/{vendor}",
     response_class=MarkdownResponse,
     dependencies=[Depends(heavy_job_dep)],
 )
@@ -216,7 +216,7 @@ def vendor_markdown(
         ),
         storages,
     )
-    return markdown_response(text, page_url("vendors", vendor))
+    return markdown_response(text, page_url("vendor", vendor))
 
 
 def _resolve(ids: list[str], kind: str, lookup) -> list[tuple[str, str]]:

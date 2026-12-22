@@ -251,7 +251,7 @@ def server_page(details, server_fields: list[dict], meta: dict) -> str:
             ("Status", _status_line(s["status"])),
             (
                 "Vendor",
-                link(vendor.name, page_url("vendors", vendor.vendor_id, md=True)),
+                link(vendor.name, page_url("vendor", vendor.vendor_id, md=True)),
             ),
             ("Web page", url),
             (
@@ -522,7 +522,7 @@ def database_page(details, meta: dict) -> str:
             ("Status", _status_line(d["status"])),
             (
                 "Vendor",
-                link(vendor.name, page_url("vendors", vendor.vendor_id, md=True)),
+                link(vendor.name, page_url("vendor", vendor.vendor_id, md=True)),
             ),
             ("Web page", url),
             ("JSON", ", ".join(f"{keeper}{p}" for p in ("", "/prices", "/benchmarks"))),
@@ -614,7 +614,7 @@ def vendor_page(
         databases_table: the table of the databases of the vendor (empty if none).
         storages: the `Storage` types of the vendor.
     """
-    url = page_url("vendors", vendor.vendor_id)
+    url = page_url("vendor", vendor.vendor_id)
     location = ", ".join(
         x
         for x in (vendor.address_line, vendor.city, vendor.state, vendor.country_id)

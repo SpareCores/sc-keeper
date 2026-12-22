@@ -294,14 +294,15 @@ def test_database_prices_only_active():
 
 
 def test_vendor_page():
-    response = client.get("/text/vendors/hcloud")
+    response = client.get("/text/vendor/hcloud")
     assert response.status_code == 200
     text = response.text
     assert text.startswith("---\ntitle: ")
     assert re.search(r"^## Regions \(\d+\)$", text, re.MULTILINE)
     assert re.search(r"^## Servers \(\d+\)$", text, re.MULTILINE)
     assert "https://sparecores.com/server/hcloud/" in text
-    assert client.get("/text/vendors/no-such-vendor").status_code == 404
+    assert response.headers["link"].startswith("<https://sparecores.com/vendor/hcloud>")
+    assert client.get("/text/vendor/no-such-vendor").status_code == 404
 
 
 def test_server_list():
@@ -316,7 +317,13 @@ def test_server_list():
     )
     assert len({row.rindex("| https://") for row in rows}) == 1
     assert response.text.startswith("Showing 5 items")
-    assert client.get("/text/servers", params={"limit": -1}).status_code == 422
+
+
+@pytest.mark.parametrize("path", ["/text/servers", "/text/databases"])
+@pytest.mark.parametrize("limit", [-1, 0, 1001])
+def test_list_limit(path, limit):
+    # -1 and 0 mean no limit in the searches
+    assert client.get(path, params={"limit": limit}).status_code == 422
 
 
 def test_database_list():
@@ -390,7 +397,7 @@ def test_compare_databases():
     [
         (SERVER, 3),
         ("/text/database/aws/x", 3),
-        ("/text/vendors/aws", 5),
+        ("/text/vendor/aws", 5),
         ("/text/servers", 5),
         ("/text/servers/compare", 10),
         ("/text/databases/compare", 10),
