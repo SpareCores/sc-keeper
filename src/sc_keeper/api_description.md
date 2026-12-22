@@ -66,9 +66,11 @@ This API serves them under `/text` plus the page's path, without `.md` (e.g.
 `/text/server/aws/m7g.2xlarge`): servers, managed databases and vendors of any status
 but archived, the lists of vendors and regions, server and database tables with the
 filters of `/servers` and `/databases`, and comparisons of up to 10 servers or
-databases. Responses are
-`text/markdown`, with a `Link` header to the HTML page they copy; errors are plain
-text.
+databases. Responses are `text/markdown`, with a `Link` header to the HTML page they
+copy; errors are plain text.
+
+Prefer the `sparecores.com` URLs in your integrations: those are the addresses that the
+pages link to, and the `/text` endpoints are mainly there to serve them.
 
 ## Caching
 
