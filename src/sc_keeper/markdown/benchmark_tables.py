@@ -15,6 +15,9 @@ block renders its own benchmarks:
 - `WorkloadProfiles`: the score of each profile, its description, the note of the
   score (e.g. partial coverage) and its score breakdown table.
 
+Sentences that all benchmarks of a section share in their descriptions or notes are
+shown once, at the top of the section.
+
 Each benchmark is rendered once per page, by the first block that lists it.
 Benchmarks without results are skipped, and so are the blocks and sections left
 empty. With more than one resource (compare pages), each block renders the resources
@@ -25,7 +28,9 @@ import re
 from collections import defaultdict
 from dataclasses import dataclass, field
 
-from .format import bullets, escape, join, number, table
+from sc_crawler.table_bases import BenchmarkBase
+
+from .format import escape, join, number, table
 
 SINGLE_RESOURCE = None
 """The resource label of a page about a single server or database."""
@@ -129,9 +134,55 @@ def _legend(ids: list[str], meta, fields: list[str], describe: bool) -> str:
     return "\n".join(lines)
 
 
-def _score_notes(scores: list[dict]) -> str:
-    notes = dict.fromkeys(s["note"] for s in scores if s.get("note"))
-    return "\n".join(f"> **Note:** {escape(note)}" for note in notes)
+def _compared_notes(ids: list[str], resources: list[Resource], name) -> str:
+    """The notes of the scores and their components on a compare page, e.g. on a partial
+    coverage. `name` gives the name of a benchmark by its ID."""
+    lines = []
+    for resource in resources:
+        scores = resource.by_benchmark()
+        for benchmark_id in ids:
+            if benchmark_id not in scores:
+                continue
+            score = scores[benchmark_id][0]
+            notes = defaultdict(list)  # note -> labels of the components
+            for c in (score.get("score_breakdown") or {}).get("components", []):
+                if c.get("note"):
+                    notes[c["note"]].append(c.get("label") or "-")
+            texts = [score["note"]] if score.get("note") else []
+            texts += [f"{note} ({', '.join(c)})" for note, c in notes.items()]
+            if texts:
+                about = f"{resource.label}, {name(benchmark_id)}"
+                lines.append(f"- {about}: {escape(' '.join(texts))}")
+    return join("Notes:", "\n".join(lines)) if lines else ""
+
+
+def _sentences(text: str | None) -> list[str]:
+    # some descriptions have no space between two sentences
+    return re.split(r"(?<=\.) |(?<=\.)(?=[A-Z][a-z]* )", escape(text)) if text else []
+
+
+def _extract_shared_text(blocks, meta) -> tuple[str, dict]:
+    """Sentences that the descriptions, or the notes, of all benchmarks of a section
+    share, and the benchmarks without these, so a section tells them only once."""
+    ids = [i for block, ids in blocks if block.describe for i in ids]
+    if len(ids) < 2:
+        return "", meta
+    shared_text = []
+    updates = defaultdict(dict)
+    for attribute, prefix in (("description", ""), ("note", "**Note:** ")):
+        texts = {i: _sentences(getattr(meta[i], attribute)) for i in ids}
+        shared = [s for s in texts[ids[0]] if all(s in text for text in texts.values())]
+        if shared:
+            shared_text.append(prefix + " ".join(shared))
+        for i, text in texts.items():
+            updates[i][attribute] = " ".join(s for s in text if s not in shared)
+    benchmarks = {
+        i: BenchmarkBase.model_validate(meta[i], from_attributes=True).model_copy(
+            update=update
+        )
+        for i, update in updates.items()
+    }
+    return join(*shared_text), meta | benchmarks
 
 
 @dataclass(frozen=True)
@@ -156,7 +207,9 @@ class Values:
                     [f"`{benchmark_id}`"]
                     + ([] if benchmark.higher_is_better else ["lower is better"])
                 )
-                unit = f" {benchmark.unit}" if benchmark.unit else ""
+                # e.g. "0.98 ratio" would read odd
+                has_unit = benchmark.unit and benchmark.unit != "ratio"
+                unit = f" {benchmark.unit}" if has_unit else ""
                 score = scores[benchmark_id][0]
                 line = (
                     f"- **{escape(benchmark.name)}** ({about}): "
@@ -184,6 +237,7 @@ class Values:
         return join(
             _legend(ids, meta, [], self.describe),
             table(["Benchmark"] + [r.label for r in resources], rows),
+            _compared_notes(ids, resources, _short_id),
         )
 
 
@@ -296,6 +350,9 @@ class Grid:
                     row += [number(environment.get(n)) for n in self.environment]
                 rows.append(row)
             headers = ["Benchmark" if h == "benchmark" else h for h in headers]
+            if column_names and column_names != ["benchmark"]:
+                # tell what the values in the column headers are
+                headers[len(row_names) - 1] += f" ↓ {', '.join(column_names)} →"
             heading = ""
             if self.split:
                 if self.split == ["subcategory"]:
@@ -320,6 +377,7 @@ class WorkloadProfiles:
     is not scoped to the config the component selects."""
 
     benchmarks: list[str] = field(default_factory=lambda: ["workload_profile:*"])
+    describe: bool = True
 
     def select(self, ids: list[str], meta) -> list[str]:
         return sorted(ids, key=lambda i: meta[i].name)
@@ -337,9 +395,16 @@ class WorkloadProfiles:
                 + [number(s[i][0]["score"]) if s.get(i) else "-" for s in by_resource]
                 for i in ids
             ]
-            return join(median, table(["Profile"] + [r.label for r in resources], rows))
+            return join(
+                median,
+                table(["Profile"] + [r.label for r in resources], rows),
+                _compared_notes(ids, resources, lambda i: self._title(meta, i)),
+            )
         scores = resources[0].by_benchmark()
-        blocks = [median]
+        impact_formulas = dict.fromkeys(
+            getattr(meta[i].source, "impact_formula", None) for i in ids
+        )
+        blocks = [median] + [f"Impact %: {f}" for f in impact_formulas if f]
         for benchmark_id in ids:
             score = scores[benchmark_id][0]
             benchmark = meta[benchmark_id]
@@ -369,40 +434,25 @@ class WorkloadProfiles:
                         c.get("note") or "-",
                     ]
                 )
+            header = [
+                "Component",
+                "Unit",
+                "Raw",
+                "Reference",
+                "Normalized",
+                "Target weight %",
+                "Actual weight %",
+                "Impact %",
+                "Note",
+            ]
+            if all(row[-1] == "-" for row in rows):  # no notes
+                header, rows = header[:-1], [row[:-1] for row in rows]
             blocks += [
                 "#" * (level + 1) + " " + self._title(meta, benchmark_id),
-                bullets([("Score", number(score["score"]))]),
+                f"- Score: {number(score['score'])}",
                 escape(benchmark.description or ""),
-                _score_notes([score]),
-                join(
-                    "Score breakdown:",
-                    bullets(
-                        [
-                            (
-                                "Impact %",
-                                getattr(benchmark.source, "impact_formula", None),
-                            )
-                        ]
-                    ),
-                )
-                if rows
-                else "",
-                table(
-                    [
-                        "Component",
-                        "Unit",
-                        "Raw",
-                        "Reference",
-                        "Normalized",
-                        "Target weight %",
-                        "Actual weight %",
-                        "Impact %",
-                        "Note",
-                    ],
-                    rows,
-                )
-                if rows
-                else "",
+                f"> **Note:** {escape(score['note'])}" if score.get("note") else "",
+                join("Score breakdown:", table(header, rows)) if rows else "",
             ]
         return join(*blocks)
 
@@ -456,16 +506,23 @@ def render_benchmarks(resources: list[Resource], meta: dict, level: int = 3) -> 
         for s in r.scores
         if s.get("score") is not None
     }
-    return join(
-        *(
+    sections = []
+    for section, blocks in assign_benchmarks(benchmark_ids, meta):
+        shared_text, section_meta = _extract_shared_text(blocks, meta)
+        sections.append(
             join(
                 "#" * level + " " + section.title,
                 section.text,
-                *(block.render(ids, resources, meta, level) for block, ids in blocks),
+                shared_text,
+                *(
+                    block.render(ids, resources, section_meta, level)
+                    for block, ids in blocks
+                ),
             )
-            for section, blocks in assign_benchmarks(benchmark_ids, meta)
         )
-    )
+    if not sections:
+        return ""
+    return join("Higher values are better, unless noted.", *sections)
 
 
 LLM_MODEL_ORDER = [

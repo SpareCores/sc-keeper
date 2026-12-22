@@ -58,6 +58,23 @@ def number(value, digits: int = 3) -> str:
     return f"{rounded:.15g}"
 
 
+def quantity(value) -> str:
+    """Capacities and other specs: 4 significant digits, but never rounds integers.
+
+    >>> quantity(65536)
+    '65536'
+    >>> quantity(70866.0)
+    '70866'
+    >>> quantity(69.2051)
+    '69.21'
+    """
+    if value is None:
+        return "-"
+    if value == 0:
+        return "0"
+    return f"{round(value, max(0, 3 - floor(log10(abs(value))))):.15g}"
+
+
 def price(value) -> str:
     """Prices with 4 significant digits, never in exponent notation.
 
@@ -75,7 +92,7 @@ def price(value) -> str:
 
 
 def value(x) -> str:
-    """Any field value as text: enums by their value, lists joined, dicts as k=v."""
+    """Any field value as text: enums by their value, lists joined, dicts as JSON."""
     if x is None or x == [] or x == "":
         return "-"
     if isinstance(x, bool):
@@ -83,14 +100,35 @@ def value(x) -> str:
     if isinstance(x, Enum):
         return str(x.value)
     if isinstance(x, float):
-        return number(x, 4)
+        return quantity(x)
     if isinstance(x, (list, tuple)):
         return ", ".join(value(i) for i in x)
     if isinstance(x, dict):
-        return "; ".join(f"{k}={value(v)}" for k, v in x.items() if v is not None)
+        return json.dumps(x, default=str)
     if hasattr(x, "model_dump"):
         return value(x.model_dump())
     return str(x)
+
+
+def product_name(*parts) -> str:
+    """The manufacturer, family and model of a CPU or accelerator, without repeating the
+    manufacturer or the previous part.
+
+    >>> product_name("Ampere", "Ampere Altra", "Neoverse-N1")
+    'Ampere Altra Neoverse-N1'
+    >>> product_name("AMD", "EPYC", None)
+    'AMD EPYC'
+    >>> product_name("NVIDIA", "Ampere", "NVIDIA A10G")
+    'NVIDIA Ampere A10G'
+    """
+    names = []
+    for part in (p.strip() for p in parts if p):
+        if names:
+            part = part.removeprefix(names[0] + " ")
+        if names and part.lower().startswith(names[-1].lower()):
+            names.pop()
+        names.append(part)
+    return " ".join(names)
 
 
 def escape(text: str) -> str:
@@ -140,7 +178,7 @@ def table(header: list[str], rows: list[list[str]]) -> str:
         for i in range(len(header))
     ]
     numeric = [
-        bool(rows) and all(_is_number(row[i]) for row in rows)
+        any(row[i] != "-" for row in rows) and all(_is_number(row[i]) for row in rows)
         for i in range(len(header))
     ]
 

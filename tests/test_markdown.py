@@ -8,13 +8,20 @@ import re
 
 import pytest
 from fastapi.testclient import TestClient
-from sc_crawler.table_fields import ResourceType, Status, TrafficDirection
+from sc_crawler.table_fields import (
+    DatabaseHaStrategy,
+    ResourceType,
+    Status,
+    TrafficDirection,
+)
 from sc_crawler.tables import (
     Benchmark,
     BenchmarkScore,
     Database,
+    DatabasePrice,
     Region,
     Server,
+    ServerDescription,
     ServerPrice,
     TrafficPrice,
     Vendor,
@@ -30,7 +37,8 @@ from sc_keeper.markdown.benchmark_tables import (
     render_benchmarks,
 )
 from sc_keeper.markdown.faq import Faq, Link
-from sc_keeper.markdown.format import MAX_WIDTH, escape, front_matter, table
+from sc_keeper.markdown.format import MAX_WIDTH, escape, front_matter, price, table
+from sc_keeper.views import ServerExtra
 
 client = TestClient(app)
 
@@ -205,10 +213,76 @@ def test_prices_show_the_api_reference_of_the_regions():
 
 
 def test_inactive_server_page_shows_last_known_prices():
-    server = _first(select(Server).where(Server.status == Status.INACTIVE))
-    response = client.get(f"/text/server/{server.vendor_id}/{server.api_reference}")
-    assert response.status_code == 200
-    assert "not available to order" in response.text
+    has_price = (
+        select(ServerPrice.server_id)
+        .where(ServerPrice.vendor_id == Server.vendor_id)
+        .where(ServerPrice.server_id == Server.server_id)
+        .where(ServerPrice.status != Status.ARCHIVED)
+    )
+    has_description = (
+        select(ServerDescription.server_id)
+        .where(ServerDescription.vendor_id == Server.vendor_id)
+        .where(ServerDescription.server_id == Server.server_id)
+    )
+    server = _first(
+        select(Server)
+        .where(Server.status == Status.INACTIVE)
+        .where(has_price.exists(), ~has_description.exists())
+    )
+    path = f"/server/{server.vendor_id}/{server.api_reference}"
+    text = client.get(f"/text{path}").text
+    assert "not available to order" in text
+    assert "- Last known cheapest " in text
+    assert "- Cheapest " not in text
+    assert f"The {server.display_name} server is available" not in text
+    # the JSON links work: the prices are not empty, and there is no description
+    json_links = re.search(r"^- JSON: (.*)$", text, re.MULTILINE).group(1).split(", ")
+    prices = next(link for link in json_links if "/prices" in link)
+    assert client.get("/" + prices.split("/", 3)[3]).json()
+    assert not any(link.endswith("/descriptions") for link in json_links)
+
+
+def test_inbound_traffic_is_free():
+    """As the pages say (INBOUND_TRAFFIC_NOTE)."""
+    charged = _first(
+        select(TrafficPrice)
+        .where(TrafficPrice.direction == TrafficDirection.IN)
+        .where(TrafficPrice.status == Status.ACTIVE)
+        .where(TrafficPrice.price > 0)
+    )
+    assert charged is None
+
+
+def test_monthly_price_is_the_same_as_in_the_api():
+    """The monthly cap of hcloud is not 730 times the rounded hourly price."""
+    for server in client.get(
+        "/servers", params={"vendor": "hcloud", "limit": 3}
+    ).json():
+        text = client.get(f"/text/server/hcloud/{server['api_reference']}").text
+        monthly = re.search(r"^- Cheapest monthly price: (\S+)", text, re.MULTILINE)
+        assert monthly.group(1) == price(server["min_price_ondemand_monthly"])
+
+
+def test_efficiency_tells_the_price_used():
+    text = client.get(SERVER).text
+    line = re.search(r"^- \$ Efficiency .*$", text, re.MULTILINE).group()
+    # best price first
+    assert re.search(r": \d+ at the cheapest spot price, \d+ at the .* on-demand", line)
+    assert "| $ Efficiency |" in text
+    assert "usually the spot price" in text
+
+
+def test_disks_are_grouped():
+    text = client.get("/text/server/alicloud/ecs.d1.2xlarge").text
+    assert re.search(r"^- Storages: 4x \d+ GB hdd", text, re.MULTILINE)
+
+
+def test_shared_benchmark_text_is_shown_once():
+    text = client.get(SERVER).text
+    assert text.count("using a static HTTP server") == 1
+    assert text.count("A weighted average (geometric mean)") == 1
+    assert text.count("Effects multiply") == 1
+    assert text.count("The score is calibrated against a baseline score") == 1
 
 
 def test_server_without_active_prices_is_not_available():
@@ -262,6 +336,39 @@ def test_server_faq():
         assert "<a " not in faq["answer"]
     family = next(faq for faq in faqs if faq["id"] == "family")
     assert '<a href="https://sparecores.com/server/aws/' in family["answer_html"]
+    # the text page lists the similar servers in tables instead
+    text = client.get(SERVER).text
+    for faq in faqs:
+        assert (faq["question"] in text) == (faq["id"] not in ("family", "similar"))
+
+
+def test_server_faq_similar_performance():
+    def similar(server):
+        faqs = client.get(f"/server/{server.vendor_id}/{server.api_reference}/faq")
+        return next(f["answer"] for f in faqs.json() if f["id"] == "similar")
+
+    with_score = _first(
+        select(Server)
+        .join(
+            ServerExtra,
+            (Server.vendor_id == ServerExtra.vendor_id)
+            & (Server.server_id == ServerExtra.server_id),
+        )
+        .where(Server.status == Status.ACTIVE, ServerExtra.score.isnot(None))
+    )
+    without_score = _first(
+        select(Server)
+        .join(
+            ServerExtra,
+            (Server.vendor_id == ServerExtra.vendor_id)
+            & (Server.server_id == ServerExtra.server_id),
+        )
+        .where(Server.status == Status.ACTIVE, ServerExtra.score.is_(None))
+    )
+    assert "closest performance, measured by the multi-core SCore" in similar(
+        with_score
+    )
+    assert "similar specs" in similar(without_score)
 
 
 def test_server_faq_has_no_enum_names():
@@ -323,6 +430,21 @@ def test_database_page():
     assert headings[:2] == ["Summary", "Specifications"]
     assert "Prices" in headings
     assert "### PostgreSQL (pgbench)" in response.text
+
+
+def test_database_prices_without_ha():
+    found = _first(
+        select(DatabasePrice)
+        .where(DatabasePrice.status == Status.ACTIVE)
+        .where(DatabasePrice.ha_strategy == DatabaseHaStrategy.NONE)
+    )
+    database = f"{found.vendor_id}/{found.database_id}"
+    for page in (
+        client.get(f"/text/database/{database}").text,
+        client.get("/text/databases/compare", params={"database": database}).text,
+    ):
+        assert "no HA $/hour" in page
+        assert "none $/hour" not in page
 
 
 def test_underlying_server_is_shown_by_api_reference():
@@ -461,7 +583,37 @@ def test_server_list():
         for row in rows
     )
     assert len({row.rindex("| https://") for row in rows}) == 1
-    assert response.text.startswith("Showing 5 items")
+    lines = response.text.splitlines()
+    assert lines[0] == "## Servers"
+    assert lines[2:5] == [
+        "- Filters: `vcpus_min=64`",
+        "- Order: `min_price`, asc",
+        "- Results: 5 on page 1; use `limit` (max. 1000) and `page` for more",
+    ]
+
+
+def test_list_describes_the_search():
+    params = {
+        "vendor": ["aws", "hcloud"],
+        "best_price_allocation": "ONDEMAND_ONLY",
+        "order_by": "score",
+        "order_dir": "desc",
+        "add_total_count_header": True,
+        "unknown": "not a filter",
+        "limit": 5,
+    }
+    text = client.get("/text/servers", params=params).text
+    total = client.get("/servers", params=params).headers["X-Total-Count"]
+    assert "`vendor=aws`, `vendor=hcloud`, `best_price_allocation=" in text
+    assert "- Order: `score`, desc" in text
+    assert f"- Results: 5 on page 1, {total} in total" in text
+    assert "not a filter" not in text
+    assert "divided by the cheapest hourly on-demand price in USD" in text
+
+
+@pytest.mark.parametrize("path", ["/text/servers", "/text/databases"])
+def test_list_prices_are_in_usd(path):
+    assert client.get(path, params={"currency": "EUR"}).status_code == 422
 
 
 @pytest.mark.parametrize("path", ["/text/servers", "/text/databases"])
@@ -500,6 +652,10 @@ def test_compare_servers():
         "aws/m7g.xlarge",
     ]
     assert "## Benchmarks" in response.text
+    for version in ("best price", "on-demand", "spot"):
+        assert f"| $ Efficiency ({version})" in response.text
+    # why a score is lower than expected, e.g. a missing component
+    assert "- aws/m7g.2xlarge, LLM Inference: penalized: " in response.text
 
 
 def test_compare_servers_errors():

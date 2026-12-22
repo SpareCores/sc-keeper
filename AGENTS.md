@@ -356,6 +356,8 @@ sections laid out by `BENCHMARK_SECTIONS` in `markdown/benchmark_tables.py`.
   until then.
 - Links point to the sparecores.com pages by API reference (`page_url()`), not by
   server ID.
+- `$ Efficiency` is the SCore per price, called so as on sparecores.com. It uses the best
+  price (mostly spot), so always say which price it is (`efficiency_note()`).
 - Errors under `/text/` are plain text (see the exception handlers in `api.py`).
 
 ---

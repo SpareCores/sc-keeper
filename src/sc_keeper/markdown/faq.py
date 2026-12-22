@@ -9,7 +9,7 @@ from html import escape as html_escape
 
 from sc_crawler.table_fields import Allocation
 
-from .format import number, page_url, price, value
+from .format import number, page_url, price, product_name, quantity, value
 
 
 @dataclass(frozen=True)
@@ -46,7 +46,7 @@ class Faq:
 
 
 def memory_text(memory_mib) -> str:
-    return f"{number(memory_mib / 1024, 4)} GiB" if memory_mib else "unknown amount"
+    return f"{quantity(memory_mib / 1024)} GiB" if memory_mib else "unknown amount"
 
 
 def storage_text(size_gb) -> str:
@@ -54,7 +54,7 @@ def storage_text(size_gb) -> str:
     if not size_gb:
         return "0 GB"
     if size_gb < 1000:
-        return f"{number(size_gb, 4)} GB"
+        return f"{quantity(size_gb)} GB"
     return f"{number(size_gb / 1000, 3)} TB"
 
 
@@ -70,14 +70,34 @@ def _plural(n, word: str) -> str:
     return f"{n} {word}" + ("" if n == 1 else "s")
 
 
+ALLOCATION_LABELS = {
+    Allocation.ONDEMAND: "on-demand",
+    Allocation.RESERVED: "as reserved",
+    Allocation.SPOT: "as a spot instance",
+}
+
+
+def _starting_prices(prices: list) -> str:
+    """The cheapest price of each allocation, e.g. `0.1 USD per hour on-demand and 0.03
+    USD per hour as a spot instance`."""
+    cheapest = {
+        label: min(p.price for p in prices if p.allocation == allocation)
+        for allocation, label in ALLOCATION_LABELS.items()
+        if any(p.allocation == allocation for p in prices)
+    }
+    return " and ".join(
+        f"{price(amount)} USD per hour {label}" for label, amount in cheapest.items()
+    )
+
+
 def describe_server(server: dict, vendor, prices: list, available: bool) -> str:
     """The summary sentence of a server page, also the answer of "What is ...?".
 
     `available` tells if the server can be ordered, i.e. it has active prices."""
-    text = (
-        f"{server['display_name']} is a {server['description']} server offered by "
-        f"{vendor.name} with"
-    )
+    text = server["display_name"]
+    if server.get("description"):
+        text += f" ({server['description']})"
+    text += f" is a server offered by {vendor.name} with"
     if server.get("vcpus"):
         text += f" {server['vcpus']} vCPUs"
     elif server.get("cpu_cores"):
@@ -87,33 +107,24 @@ def describe_server(server: dict, vendor, prices: list, available: bool) -> str:
         f"{storage_text(server.get('storage_size'))} of storage."
     )
     if prices:
-        cheapest = min(prices, key=lambda p: p.price)
-        verb = "starts at" if available else "was last known at"
-        text += f" The pricing {verb} {price(cheapest.price)} USD per hour."
+        starts = "The pricing starts" if available else "The last known pricing started"
+        text += f" {starts} at {_starting_prices(prices)}."
     return text
 
 
 def _specs(server: dict) -> str:
     vcpus = server.get("vcpus") or 0
     cores = server.get("cpu_cores")
-    cpu = " ".join(
-        x
-        for x in (
-            server.get("cpu_manufacturer"),
-            server.get("cpu_family"),
-            server.get("cpu_model"),
-        )
-        if x
+    cpu = product_name(
+        server.get("cpu_manufacturer"),
+        server.get("cpu_family"),
+        server.get("cpu_model"),
     )
     accelerators = server.get("accelerator_count") or 0
-    accelerator = " ".join(
-        x
-        for x in (
-            server.get("accelerator_manufacturer"),
-            server.get("accelerator_family"),
-            server.get("accelerator_model"),
-        )
-        if x
+    accelerator = product_name(
+        server.get("accelerator_manufacturer"),
+        server.get("accelerator_family"),
+        server.get("accelerator_model"),
     )
     text = (
         f"The {server['display_name']} server is equipped with "
@@ -134,7 +145,7 @@ def _specs(server: dict) -> str:
         text += f"{value(server['storage_type'])} "
     text += "storage, and "
     text += (
-        f"{number(accelerators, 4)} {accelerator + ' ' if accelerator else ''}"
+        f"{quantity(accelerators)} {accelerator + ' ' if accelerator else ''}"
         f"accelerator{'' if accelerators == 1 else 's'}"
         if accelerators
         else "no accelerators"
@@ -143,57 +154,31 @@ def _specs(server: dict) -> str:
 
 
 def _speed(server: dict, benchmarks: list[dict]) -> str:
-    name = server["display_name"]
-    text = (
+    return (
         f"We have run {len({b['benchmark_id'] for b in benchmarks})} benchmarks on "
-        f"the {name} server, and collected {len(benchmarks)} performance metrics. "
+        f"the {server['display_name']} server, and collected {len(benchmarks)} "
+        "performance metrics. "
         "Depending on your use case, you might want to look at our memory bandwidth, "
         "compression or OpenSSL speed benchmarks, among others."
     )
-    geekbench = next(
-        (
-            b
-            for b in benchmarks
-            if b["benchmark_id"] == "geekbench:score"
-            and (b.get("config") or {}).get("cores") == "multi"
-            and b.get("score")
-        ),
-        None,
-    )
-    if geekbench:
-        # Geekbench 6 scores are calibrated to 2500 on a Dell Precision 3460
-        ratio = geekbench["score"] / 2500
-        text += (
-            " As a baseline example, the multi-core Geekbench 6 compound score "
-            f"suggests that the {name} server is {number(ratio, 2)}x as fast as the "
-            "baseline Dell Precision 3460 with a Core i7-12700 processor."
-        )
-    return text
 
 
 def _price(server: dict, prices: list, available: bool) -> str:
     name = server["display_name"]
-    cheapest = min(prices, key=lambda p: p.price)
-    highest = max(prices, key=lambda p: p.price)
+    highest = f"{price(max(p.price for p in prices))} USD per hour"
     regions = len({(p.vendor_id, p.region_id) for p in prices})
     zones = len({(p.vendor_id, p.region_id, p.zone_id) for p in prices})
     where = f"{_plural(regions, 'region')} ({_plural(zones, 'zone')})"
     if not available:
         return (
             f"The {name} server is currently not available to order. The last known "
-            f"pricing started at {price(cheapest.price)} USD per hour in {where}, "
-            f"with a maximum price of {price(highest.price)} USD."
+            f"pricing started at {_starting_prices(prices)}, based on the prices in "
+            f"{where}, and the highest price was {highest}."
         )
-    allocations = {p.allocation for p in prices}
-    text = (
-        f"The pricing for {name} servers starts at {price(cheapest.price)} USD per "
-        "hour, but the actual price depends on the selected region, zone"
-    )
-    if Allocation.SPOT in allocations and Allocation.ONDEMAND in allocations:
-        text += " and server allocation method (on-demand versus spot pricing)"
-    return text + (
-        f": currently, we track the prices in {where} every 5 minutes, and the "
-        f"maximum price stands at {price(highest.price)} USD."
+    return (
+        f"The pricing for {name} servers starts at {_starting_prices(prices)}, but the "
+        "actual price depends on the selected region and zone: currently, we track the "
+        f"prices in {where}, and the highest price is {highest}."
     )
 
 
@@ -207,6 +192,7 @@ def build_server_faqs(
     zone_count: int,
     similar_by_family: list,
     similar_by_specs: list,
+    similar_by_score: list,
 ) -> list[Faq]:
     """The FAQs of a server page.
 
@@ -221,6 +207,7 @@ def build_server_faqs(
         zone_count: number of zones with prices.
         similar_by_family: all other sizes in the same series, or family.
         similar_by_specs: servers with similar accelerators, vCPUs and memory.
+        similar_by_score: servers with the closest SCore, empty if it has no SCore.
     """
     name = server["display_name"]
     faqs = [
@@ -260,12 +247,17 @@ def build_server_faqs(
         ]
     faqs.append(Faq("provider", f"Who is the provider of the {name} server?", provider))
     if region_names:
+        availability = (
+            "is available"
+            if available
+            else "is currently not available to order. It was last available"
+        )
         faqs.append(
             Faq(
                 "regions",
                 f"Where is the {name} server available?",
                 [
-                    f"The {name} server is available in "
+                    f"The {name} server {availability} in "
                     f"{_plural(zone_count, 'availability zone')} of the following "
                     f"{_plural(len(region_names), 'region')}: "
                     f"{', '.join(region_names)}."
@@ -286,16 +278,22 @@ def build_server_faqs(
                 ],
             )
         )
-    if similar_by_specs:
+    similar = similar_by_score or similar_by_specs
+    if similar:
+        if similar_by_score:
+            reason = "have the closest performance, measured by the multi-core SCore: "
+        else:
+            reason = (
+                "have similar specs (accelerators, vCPUs and memory), as we have not "
+                f"measured the performance of {name}: "
+            )
         faqs.append(
             Faq(
                 "similar",
                 f"What other servers offer similar performance to {name}?",
                 [
-                    "Looking at the number of accelerators, vCPUs, and memory amount, "
-                    f"the following {_plural(len(similar_by_specs), 'server')} come "
-                    "with similar specs: ",
-                    *_link_list(similar_by_specs),
+                    f"The following servers {reason}",
+                    *_link_list(similar),
                     ".",
                 ],
             )

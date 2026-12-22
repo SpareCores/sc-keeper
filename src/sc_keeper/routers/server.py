@@ -546,6 +546,8 @@ class ServerDetails:
     description: ServerDescription | None
     similar_by_family: List[ServerPKs]
     similar_by_specs: List[ServerPKs]
+    similar_by_score: List[ServerPKs]
+    """Servers with the closest multi-core SCore (none if the server has no SCore)."""
     regions: dict[str, Region]
     """The regions of the vendor by ID."""
 
@@ -565,6 +567,7 @@ class ServerDetails:
             zone_count,
             self.similar_by_family,
             self.similar_by_specs,
+            self.similar_by_score,
         )
 
 
@@ -593,6 +596,9 @@ def get_server_details(
         ),
         similar_by_specs=get_similar_servers(
             request, vendor_id, server["server_id"], "specs", 7, db=db
+        ),
+        similar_by_score=get_similar_servers(
+            request, vendor_id, server["server_id"], "score", 7, db=db
         ),
         regions={
             r.region_id: r

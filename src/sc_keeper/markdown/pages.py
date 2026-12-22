@@ -1,6 +1,6 @@
 """The Markdown pages: server, database, vendor and compare pages."""
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 from sc_crawler.table_fields import Allocation, Status
 
@@ -18,11 +18,20 @@ from .format import (
     number,
     page_url,
     price,
+    product_name,
+    quantity,
     region_name,
     table,
     value,
 )
-from .tables import region_table, server_table, storage_table, vendor_table
+from .tables import (
+    EFFICIENCY,
+    efficiency_note,
+    region_table,
+    server_table,
+    storage_table,
+    vendor_table,
+)
 
 SERVER_SPEC_SECTIONS = [
     ("meta", "Metadata"),
@@ -43,39 +52,87 @@ SERVER_SPEC_SKIPPED = {
     "description",
     "status",
     "observed_at",
+    "inbound_traffic",
 }
-"""Server fields shown elsewhere on the page."""
+"""Server fields shown elsewhere on the page. The included inbound traffic is left out,
+as it would read as if more was charged, see `INBOUND_TRAFFIC_NOTE`."""
 
-SERVER_FIELD_NAMES = {
-    "inbound_traffic": "Included inbound traffic",
-    "outbound_traffic": "Included outbound traffic",
-    "ipv4": "Included IPv4 addresses",
-}
-"""Clearer names than in `/table/server/meta` for fields that read ambiguous, e.g. 0
-inbound traffic is the amount included in the price, not a limit."""
+SERVER_FIELDS_EXPLAINED = {"ecpus", "scalability"}
+"""Server fields shown with their description, as their name does not tell enough."""
+
+INBOUND_TRAFFIC_NOTE = "Inbound traffic is free at all vendors."
+"""A test checks that no vendor charges for it."""
+
+DATABASE_STORAGE_NOTE = (
+    "Storage might be billed separately, e.g. when the database has no bundled storage."
+)
 
 
-def _field_label(field: dict) -> str:
-    return SERVER_FIELD_NAMES.get(field["id"], field["name"])
-
-
-def _status_line(status) -> str:
+def _status_line(status, details) -> str:
     status = Status(status)
-    if status.is_orderable:
-        return value(status)
-    return f"{value(status)} (not available to order)"
+    if not status.is_orderable:
+        return f"{value(status)} (not available to order)"
+    if details.last_known_prices or not details.prices:
+        return f"{value(status)} (no current price, so not available to order)"
+    return value(status)
+
+
+def _with_unit(text: str, unit: str | None) -> str:
+    if text == "-" or not unit:
+        return text
+    return f"{text}%" if unit == "%" else f"{text} {unit}"
+
+
+def _disk(disk: dict) -> str:
+    """E.g. `5906 GB hdd (max. 190 MB/s read)`."""
+    details = [disk["description"]] if disk.get("description") else []
+    for key, unit in [
+        ("read_iops_max", "IOPS read"),
+        ("write_iops_max", "IOPS write"),
+        ("read_throughput_max", "MB/s read"),
+        ("write_throughput_max", "MB/s write"),
+    ]:
+        if disk.get(key):
+            details.append(f"max. {quantity(disk[key])} {unit}")
+    text = f"{quantity(disk.get('size'))} GB {value(disk.get('storage_type'))}"
+    return f"{text} ({', '.join(details)})" if details else text
+
+
+def _accelerator(accelerator: dict) -> str:
+    """E.g. `NVIDIA Volta Tesla V100-SXM2-32GB (32768 MiB)`."""
+    name = product_name(
+        accelerator.get("manufacturer"),
+        accelerator.get("family"),
+        accelerator.get("model"),
+    )
+    memory = accelerator.get("memory")
+    return f"{name} ({quantity(memory)} MiB)" if memory else name
+
+
+SERVER_DEVICES = {"storages": _disk, "accelerators": _accelerator}
+"""Server fields with a list of devices, and how to describe a device."""
 
 
 def _spec_value(field: dict, x) -> str:
-    text = value(x)
-    if text != "-" and field.get("unit"):
-        text += " " + field["unit"]
-    return text
+    describe = SERVER_DEVICES.get(field["id"])
+    if x and describe:
+        # the same device is listed as many times as the server has it
+        devices = Counter(
+            describe(d if isinstance(d, dict) else d.model_dump()) for d in x
+        )
+        return ", ".join(f"{count}x {device}" for device, count in devices.items())
+    return _with_unit(value(x), field.get("unit"))
 
 
 def _spec_bullets(server: dict, fields: list[dict], category: str) -> str:
+    def text(field):
+        x = _spec_value(field, server.get(field["id"]))
+        if x != "-" and field["id"] in SERVER_FIELDS_EXPLAINED:
+            x += f" ({field['description'].rstrip('.')})"
+        return x
+
     return bullets(
-        (_field_label(field), _spec_value(field, server.get(field["id"])))
+        (field["name"], text(field))
         for field in fields
         if field["category"] == category and field["id"] not in SERVER_SPEC_SKIPPED
     )
@@ -88,11 +145,13 @@ def _price_rows(prices: list) -> dict:
         cheapest = regions[p.region_id]
         cheapest.setdefault("zones", set()).add(p.zone_id)
         if p.allocation == Allocation.ONDEMAND:
-            monthly = calculate_tiered_price(
-                [t.model_dump() for t in p.price_tiered or []],
-                HOURS_PER_MONTH,
-                p.price,
-            )
+            monthly = p.price_monthly
+            if monthly is None:  # not known for the inactive prices
+                monthly = calculate_tiered_price(
+                    [t.model_dump() for t in p.price_tiered or []],
+                    HOURS_PER_MONTH,
+                    p.price,
+                )
             if p.price < cheapest.get("ondemand", float("inf")):
                 cheapest["ondemand"] = p.price
             if monthly is not None and monthly < cheapest.get("monthly", float("inf")):
@@ -107,6 +166,15 @@ def _region_reference(details, region_id: str) -> str:
     """The API reference of a region, as the ID can be an internal number (gcp)."""
     region = details.regions.get(region_id)
     return region.api_reference if region else region_id
+
+
+def _cheapest_label(details) -> str:
+    return "Last known cheapest" if details.last_known_prices else "Cheapest"
+
+
+def _prices_path(details) -> str:
+    """The JSON endpoint of the prices, which returns only the active ones by default."""
+    return "prices?only_active=false" if details.last_known_prices else "prices"
 
 
 def _cheapest(regions: dict, key: str):
@@ -155,6 +223,30 @@ def _server_prices(details, cheapest: dict) -> str:
     )
 
 
+def _network(server: dict) -> str | None:
+    baseline = server.get("network_speed_baseline")
+    baseline = f"{value(baseline)} Gbps baseline" if baseline else None
+    if not server.get("network_speed_max"):
+        return baseline
+    maximum = f"up to {value(server['network_speed_max'])} Gbps"
+    return f"{maximum} ({baseline})" if baseline else maximum
+
+
+def _efficiency(score, ondemand, spot) -> str | None:
+    """The SCore per USD/hour at the cheapest on-demand and spot price, best first."""
+    if not score:
+        return None
+    prices = [
+        (amount, name)
+        for amount, name in ((ondemand, "on-demand"), (spot, "spot"))
+        if amount
+    ]
+    return ", ".join(
+        f"{number(score / amount)} at the cheapest {name} price"
+        for amount, name in sorted(prices)
+    )
+
+
 def _with_region(details, amount, region_id, unit: str) -> str | None:
     if amount is None:
         return None
@@ -181,25 +273,20 @@ def server_page(details, server_fields: list[dict], meta: dict) -> str:
     ondemand, ondemand_region = _cheapest(cheapest, "ondemand")
     monthly, monthly_region = _cheapest(cheapest, "monthly")
     spot, spot_region = _cheapest(cheapest, "spot")
-    lowest = min((x for x in (ondemand, spot) if x is not None), default=None)
     score = scores.get("stress_ng:bestn")
+    cheapest_label = _cheapest_label(details)
 
     storage = "none"
     if s.get("storage_size"):
-        storage = f"{number(s['storage_size'], 4)} GB {value(s.get('storage_type'))}"
-    network = None
-    if s.get("network_speed_max") or s.get("network_speed_baseline"):
-        network = f"up to {value(s.get('network_speed_max'))} Gbps"
-        if s.get("network_speed_baseline"):
-            network += f" ({value(s['network_speed_baseline'])} Gbps baseline)"
+        storage = f"{quantity(s['storage_size'])} GB {value(s.get('storage_type'))}"
     accelerators = "none"
     if s.get("accelerator_count"):
         accelerators = (
-            f"{number(s['accelerator_count'], 4)}x "
+            f"{quantity(s['accelerator_count'])}x "
             f"{s.get('accelerator_model') or s.get('accelerator_family') or ''}"
             f" ({value(s.get('accelerator_type'))}"
             + (
-                f", {number(s['accelerator_memory_total'] / 1024, 4)} GiB memory)"
+                f", {quantity(s['accelerator_memory_total'] / 1024)} GiB memory)"
                 if s.get("accelerator_memory_total")
                 else ")"
             )
@@ -220,13 +307,13 @@ def server_page(details, server_fields: list[dict], meta: dict) -> str:
             ("vCPUs", f"{s.get('vcpus')}" + (f" ({cpu})" if cpu else "")),
             (
                 "Memory",
-                f"{s['memory_amount']} MiB ({number(s['memory_amount'] / 1024, 4)} GiB)",
+                f"{s['memory_amount']} MiB ({quantity(s['memory_amount'] / 1024)} GiB)",
             )
             if s.get("memory_amount")
             else ("Memory", None),
             ("Accelerators", accelerators),
             ("Local storage", storage),
-            ("Network", network),
+            ("Network", _network(s)),
             ("SCore (multi-core)", number(score) if score else None),
             (
                 "SCore (single-core)",
@@ -235,17 +322,22 @@ def server_page(details, server_fields: list[dict], meta: dict) -> str:
                 else None,
             ),
             (
-                "Cheapest on-demand price",
+                f"{cheapest_label} on-demand price",
                 _with_region(details, ondemand, ondemand_region, "hour"),
             ),
             (
-                "Cheapest monthly price",
+                f"{cheapest_label} monthly price",
                 _with_region(details, monthly, monthly_region, "month"),
             ),
-            ("Cheapest spot price", _with_region(details, spot, spot_region, "hour")),
             (
-                "SCore per USD/hour",
-                number(score / lowest) if score and lowest else None,
+                f"{cheapest_label} spot price",
+                _with_region(details, spot, spot_region, "hour"),
+            ),
+            (
+                f"{EFFICIENCY} (SCore per USD/hour)",
+                None
+                if details.last_known_prices
+                else _efficiency(score, ondemand, spot),
             ),
         ]
     )
@@ -258,7 +350,7 @@ def server_page(details, server_fields: list[dict], meta: dict) -> str:
                 if description and description.categories
                 else None,
             ),
-            ("Status", _status_line(s["status"])),
+            ("Status", _status_line(s["status"], details)),
             (
                 "Vendor",
                 link(vendor.name, page_url("vendor", vendor.vendor_id, md=True)),
@@ -270,7 +362,12 @@ def server_page(details, server_fields: list[dict], meta: dict) -> str:
                     [f"{KEEPER_URL}/v2/server/{s['vendor_id']}/{s['api_reference']}"]
                     + [
                         f"{keeper}/{path}"
-                        for path in ("prices", "benchmarks", "descriptions", "faq")
+                        for path in (
+                            _prices_path(details),
+                            "benchmarks",
+                            *(["descriptions"] if description else []),
+                            "faq",
+                        )
                     ]
                 ),
             ),
@@ -278,7 +375,8 @@ def server_page(details, server_fields: list[dict], meta: dict) -> str:
     )
 
     traffic = (
-        "Traffic beyond the included amount is charged per GB, by region: "
+        f"{INBOUND_TRAFFIC_NOTE} Outbound traffic beyond the included amount is "
+        "charged per GB, by region: "
         f"{KEEPER_URL}/traffic_prices?vendor={s['vendor_id']}&limit=-1"
     )
     specs = [
@@ -305,8 +403,19 @@ def server_page(details, server_fields: list[dict], meta: dict) -> str:
         )
         if details.similar_by_specs
         else "",
+        join(
+            "### Similar performance (multi-core SCore)",
+            server_table(details.similar_by_score, with_vendor=True),
+        )
+        if details.similar_by_score
+        else "",
     ]
-    faqs = [join(f"### {faq.question}", faq.markdown()) for faq in details.faqs()]
+    faqs = [
+        join(f"### {faq.question}", faq.markdown())
+        for faq in details.faqs()
+        if faq.id
+        not in ("family", "similar")  # listed in the tables of similar servers
+    ]
 
     return (
         join(
@@ -331,12 +440,10 @@ def server_page(details, server_fields: list[dict], meta: dict) -> str:
             else "",
             join("## Specifications", *specs),
             join("## Prices", _server_prices(details, cheapest)),
-            join(
-                "## Benchmarks",
-                "Higher values are better, unless noted.",
-                benchmarks or "No benchmark results.",
-            ),
-            join("## Similar servers", *similar) if any(similar) else "",
+            join("## Benchmarks", benchmarks or "No benchmark results."),
+            join("## Similar servers", efficiency_note(), *similar)
+            if any(similar)
+            else "",
             join("## FAQ", *faqs),
         )
         + "\n"
@@ -410,30 +517,36 @@ def _field_name(field: str) -> str:
 
 
 def _database_bullets(database: dict, fields: list[str]) -> str:
-    def text(field):
-        x = value(database.get(field))
-        unit = DATABASE_UNITS.get(field)
-        return f"{x} {unit}" if unit and x != "-" else x
-
-    return bullets((_field_name(f), text(f)) for f in fields)
+    return bullets(
+        (_field_name(f), _with_unit(value(database.get(f)), DATABASE_UNITS.get(f)))
+        for f in fields
+    )
 
 
-def ha_label(ha, ha_strategy) -> str:
-    """A database HA configuration, e.g. `multi-zone readable-cluster`."""
-    label = value(ha)
-    if ha_strategy is not None and value(ha_strategy) != "none":
-        label += " " + value(ha_strategy)
-    return label
+NO_HA = "no HA"
+
+
+def ha_label(price) -> str:
+    """The HA configuration of a database price, e.g. `multi-zone readable-cluster`."""
+    # some vendors name the level without a strategy, e.g. single-zone at aws
+    if value(price.ha_strategy) in ("-", "none"):
+        return NO_HA
+    return f"{value(price.ha)} {value(price.ha_strategy)}"
+
+
+def _ha_labels(prices: list) -> list[str]:
+    """The HA configurations with prices, starting with the one without HA."""
+    return sorted({ha_label(p) for p in prices}, key=lambda x: (x != NO_HA, x))
 
 
 def _database_prices(details) -> str:
     if not details.prices:
         return "No known prices."
-    configs = sorted({(p.ha, p.ha_strategy) for p in details.prices}, key=str)
+    configs = _ha_labels(details.prices)
     cheapest = defaultdict(dict)
     for p in details.prices:
         cell = cheapest[p.region_id]
-        key = (p.ha, p.ha_strategy)
+        key = ha_label(p)
         if p.price < cell.get(key, float("inf")):
             cell[key] = p.price
     rows = []
@@ -449,15 +562,21 @@ def _database_prices(details) -> str:
         )
     intro = (
         "The cheapest on-demand price per region and high availability "
-        "configuration, in USD per hour (multiply by 730 for a month)."
+        f"configuration, in USD per hour (multiply by {HOURS_PER_MONTH} for a month)."
     )
+    if not details.database.get("storage_size"):
+        intro += (
+            " The database has no bundled storage, which might be billed separately: "
+            f"{KEEPER_URL}/database_storage_prices"
+            f"?vendor={details.database['vendor_id']}&limit=-1"
+        )
     if details.last_known_prices:
         intro += " These are the last known prices: the database is not available now."
     return join(
         intro,
         table(
             ["Region", "API reference", "Country"]
-            + [f"{ha_label(*config)} $/hour" for config in configs],
+            + [f"{config} $/hour" for config in configs],
             rows,
         ),
     )
@@ -496,21 +615,23 @@ def database_page(details, meta: dict) -> str:
             ("vCPUs", value(d.get("vcpus"))),
             (
                 "Memory",
-                f"{number(d['memory_amount'] / 1024, 4)} GiB"
+                f"{quantity(d['memory_amount'] / 1024)} GiB"
                 if d.get("memory_amount")
                 else None,
             ),
             (
                 "Bundled storage",
-                f"{number(d['storage_size'], 4)} GB" if d.get("storage_size") else None,
+                f"{quantity(d['storage_size'])} GB"
+                if d.get("storage_size")
+                else "none",
             ),
             ("Underlying server", server_link),
             (
-                "Cheapest on-demand price",
+                f"{_cheapest_label(details)} on-demand price",
                 f"{price(cheapest.price)} USD/hour, "
                 f"{price(cheapest.price * HOURS_PER_MONTH)} USD/month "
                 f"({_region_reference(details, cheapest.region_id)}, "
-                f"{ha_label(cheapest.ha, cheapest.ha_strategy)})"
+                f"{ha_label(cheapest)})"
                 if cheapest
                 else None,
             ),
@@ -530,13 +651,16 @@ def database_page(details, meta: dict) -> str:
     )
     header = bullets(
         [
-            ("Status", _status_line(d["status"])),
+            ("Status", _status_line(d["status"], details)),
             (
                 "Vendor",
                 link(vendor.name, page_url("vendor", vendor.vendor_id, md=True)),
             ),
             ("Web page", url),
-            ("JSON", ", ".join(f"{keeper}{p}" for p in ("", "/prices", "/benchmarks"))),
+            (
+                "JSON",
+                f"{keeper}, {keeper}/{_prices_path(details)}, {keeper}/benchmarks",
+            ),
         ]
     )
     specs = [
@@ -549,11 +673,11 @@ def database_page(details, meta: dict) -> str:
             ", ".join(
                 x
                 for x in (
-                    f"{number(st.min_size, 4)}-{number(st.max_size, 4)} GB"
+                    f"{quantity(st.min_size)}-{quantity(st.max_size)} GB"
                     if st.min_size is not None and st.max_size is not None
                     else None,
-                    f"max {number(st.max_iops, 4)} IOPS" if st.max_iops else None,
-                    f"max {number(st.max_throughput, 4)} MB/s"
+                    f"max. {quantity(st.max_iops)} IOPS" if st.max_iops else None,
+                    f"max. {quantity(st.max_throughput)} MB/s"
                     if st.max_throughput
                     else None,
                     escape(st.description) if st.description else None,
@@ -596,11 +720,7 @@ def database_page(details, meta: dict) -> str:
             join("## Specifications", *specs),
             join("## Storage options", storages) if details.storages else "",
             join("## Prices", _database_prices(details)),
-            join(
-                "## Benchmarks",
-                "Higher values are better, unless noted.",
-                benchmarks or "No benchmark results.",
-            ),
+            join("## Benchmarks", benchmarks or "No benchmark results."),
             join("## Underlying server", underlying) if underlying else "",
         )
         + "\n"
@@ -691,6 +811,16 @@ def vendor_page(
     servers = sorted(
         servers, key=lambda s: (s.family or "", s.vcpus or 0, s.memory_amount or 0)
     )
+    servers_intro = (
+        "All server types, whatever their status, with the cheapest current prices in "
+        "USD."
+    )
+    without_price = sum(s.min_price is None for s in servers)
+    if without_price:
+        servers_intro += (
+            f" {without_price} of them cannot be ordered now, as they have no current "
+            "price; these are not counted as available."
+        )
     return (
         join(
             front_matter(
@@ -705,13 +835,17 @@ def vendor_page(
             ),
             join(
                 f"## Servers ({len(servers)})",
-                "All server types, whatever their status, with the cheapest current "
-                "prices in USD.",
+                servers_intro,
+                efficiency_note(),
                 server_table(servers),
             )
             if servers
             else "",
-            join(f"## Databases ({database_count})", databases_table)
+            join(
+                f"## Databases ({database_count})",
+                DATABASE_STORAGE_NOTE,
+                databases_table,
+            )
             if databases_table
             else "",
             join(f"## Storage types ({len(storages)})", storage_table(storages))
@@ -722,18 +856,21 @@ def vendor_page(
     )
 
 
-def server_list(servers: list, note: str = "") -> str:
-    """A table of servers, e.g. the result of a server search."""
-    if not servers:
-        return "No servers found.\n"
-    return join(note, server_table(servers, with_vendor=True)) + "\n"
+def server_list(servers: list, search: str, best_price) -> str:
+    """The results of a server search. `search` describes the search, and `best_price`
+    is the `BestPriceAllocation` used in it."""
+    text = "No servers found."
+    if servers:
+        text = join(efficiency_note(best_price), server_table(servers, True))
+    return join("## Servers", search, text) + "\n"
 
 
-def database_list(databases_table: str, note: str = "") -> str:
-    """A table of databases, e.g. the result of a database search."""
-    if not databases_table:
-        return "No databases found.\n"
-    return join(note, databases_table) + "\n"
+def database_list(databases_table: str, search: str) -> str:
+    """The results of a database search. `search` describes the search."""
+    text = "No databases found."
+    if databases_table:
+        text = join(DATABASE_STORAGE_NOTE, databases_table)
+    return join("## Databases", search, text) + "\n"
 
 
 def compare_servers(servers: list, server_fields: list[dict], meta: dict) -> str:
@@ -756,21 +893,33 @@ def compare_servers(servers: list, server_fields: list[dict], meta: dict) -> str
             values = [getattr(s, field["id"], None) for s, _ in servers]
             if all(v in (None, [], "") for v in values):
                 continue
-            rows.append([_field_label(field)] + [_spec_value(field, v) for v in values])
+            rows.append([field["name"]] + [_spec_value(field, v) for v in values])
         if rows:
-            sections.append(join(f"### {title}", table(header, rows)))
+            note = INBOUND_TRAFFIC_NOTE if category == "network" else ""
+            sections.append(join(f"### {title}", note, table(header, rows)))
+
+    def efficiency(price_field: str) -> list[str]:
+        return [
+            number(s.score / getattr(s, price_field))
+            if s.score and getattr(s, price_field)
+            else "-"
+            for s, _ in servers
+        ]
+
     prices = [
         ["On-demand $/hour"] + [price(s.min_price_ondemand) for s, _ in servers],
         ["On-demand $/month"]
         + [price(s.min_price_ondemand_monthly) for s, _ in servers],
         ["Spot $/hour"] + [price(s.min_price_spot) for s, _ in servers],
         ["SCore (multi-core)"] + [number(s.score) for s, _ in servers],
-        ["SCore per USD/hour"] + [number(s.score_per_price) for s, _ in servers],
+        [f"{EFFICIENCY} (best price)"] + efficiency("min_price"),
+        [f"{EFFICIENCY} (on-demand)"] + efficiency("min_price_ondemand"),
+        [f"{EFFICIENCY} (spot)"] + efficiency("min_price_spot"),
     ]
     sections.append(
         join(
             "### Prices and scores",
-            "The cheapest current prices in any region, in USD.",
+            "The cheapest current prices in any region, in USD. " + efficiency_note(),
             table(header, prices),
         )
     )
@@ -779,12 +928,11 @@ def compare_servers(servers: list, server_fields: list[dict], meta: dict) -> str
     )
     return (
         join(
+            "## Compared servers",
             compared,
             "## Specifications",
             *sections,
-            join("## Benchmarks", "Higher values are better, unless noted.", benchmarks)
-            if benchmarks
-            else "",
+            join("## Benchmarks", benchmarks) if benchmarks else "",
         )
         + "\n"
     )
@@ -814,26 +962,18 @@ def compare_databases(databases: list, meta: dict) -> str:
                 continue
             unit = DATABASE_UNITS.get(field)
             rows.append(
-                [_field_name(field)]
-                + [
-                    value(v) + (f" {unit}" if unit and v is not None else "")
-                    for v in values
-                ]
+                [_field_name(field)] + [_with_unit(value(v), unit) for v in values]
             )
         if rows:
             sections.append(join(f"### {title}", table(header, rows)))
-    configs = sorted(
-        {(p.ha, p.ha_strategy) for d in databases for p in d.prices}, key=str
-    )
     rows = []
-    for config in configs:
-        row = [f"{ha_label(*config)} $/hour"]
+    for config in _ha_labels([p for d in databases for p in d.prices]):
+        row = [f"{config} $/hour"]
         for d in databases:
             found = [
                 p.price
                 for p in d.prices
-                if (p.ha, p.ha_strategy) == config
-                and p.allocation == Allocation.ONDEMAND
+                if ha_label(p) == config and p.allocation == Allocation.ONDEMAND
             ]
             row.append(price(min(found)) if found else "-")
         rows.append(row)
@@ -842,7 +982,7 @@ def compare_databases(databases: list, meta: dict) -> str:
             join(
                 "### Prices",
                 "The cheapest on-demand price in any region per high availability "
-                "configuration, in USD.",
+                f"configuration, in USD. {DATABASE_STORAGE_NOTE}",
                 table(header, rows),
             )
         )
@@ -852,12 +992,11 @@ def compare_databases(databases: list, meta: dict) -> str:
     )
     return (
         join(
+            "## Compared databases",
             compared,
             "## Specifications",
             *sections,
-            join("## Benchmarks", "Higher values are better, unless noted.", benchmarks)
-            if benchmarks
-            else "",
+            join("## Benchmarks", benchmarks) if benchmarks else "",
         )
         + "\n"
     )

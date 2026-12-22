@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager, suppress
 from importlib.metadata import version
 from importlib.resources import files
+from inspect import signature
 from os import environ
 from typing import List
 
@@ -70,6 +71,7 @@ from .helpers import (
 from .limits import heavy_job_dep
 from .logger import LogMiddleware
 from .markdown import pages as markdown_pages
+from .markdown.format import escape as markdown_escape
 from .openapi_extras import add_enum_descriptions
 from .queries import (
     gen_benchmark_query,
@@ -1752,66 +1754,102 @@ MAX_MARKDOWN_LIST = 1000
 """The most servers or databases in a Markdown table."""
 
 
-def check_markdown_list_limit(
+def check_markdown_list(
     limit: options.limit = 25,
+    currency: options.currency = "USD",
 ) -> None:
-    """Refuse a Markdown table longer than `MAX_MARKDOWN_LIST` rows before the search."""
+    """Refuse a Markdown table longer than `MAX_MARKDOWN_LIST` rows, or with prices not
+    in USD as its headers say, before the search."""
     # 0 means no limit in the searches
     if limit < 1 or limit > MAX_MARKDOWN_LIST:
         raise HTTPException(
             status_code=422,
             detail=f"limit must be between 1 and {MAX_MARKDOWN_LIST}.",
         )
-
-
-def _markdown_list_note(count: int, limit: int, page) -> str:
-    if count and count == limit:
-        return (
-            f"Showing {count} items (page {page or 1}); use `limit` (max. "
-            f"{MAX_MARKDOWN_LIST}) and `page` for more."
+    if currency != "USD":
+        raise HTTPException(
+            status_code=422, detail="Only USD is supported in the text pages."
         )
-    return ""
+
+
+def _describe_search(request: Request, response: Response, search, count: int) -> str:
+    """The filters, order and page of the results of a `search` function."""
+    params = signature(search).parameters
+    query = request.query_params
+
+    def used(name: str):
+        return query.get(name) or params[name].default
+
+    filters = [
+        f"`{name}={value.replace('`', '')}`"
+        for name, value in query.multi_items()
+        if name in params
+        and name
+        not in ("limit", "page", "order_by", "order_dir", "add_total_count_header")
+    ]
+    limit, page = int(used("limit")), int(used("page") or 1)
+    results = f"{count} on page {page}"
+    # counted only when asked for, with add_total_count_header
+    if total := response.headers.get("X-Total-Count"):
+        results += f", {total} in total"
+    if count == limit:
+        results += f"; use `limit` (max. {MAX_MARKDOWN_LIST}) and `page` for more"
+    order = OrderDir(used("order_dir")).value
+    return "\n".join(
+        [
+            f"- Filters: {markdown_escape(', '.join(filters)) or 'none'}",
+            f"- Order: `{markdown_escape(used('order_by'))}`, {order}",
+            f"- Results: {results}",
+        ]
+    )
 
 
 @app.get(
     "/text/servers",
     tags=["Web Pages as Text"],
     response_class=routers.markdown.MarkdownResponse,
-    dependencies=[Depends(check_markdown_list_limit), Depends(heavy_job_dep)],
+    dependencies=[Depends(check_markdown_list), Depends(heavy_job_dep)],
 )
 def search_servers_markdown(
-    limit: options.limit = 25,
-    page: options.page = None,
+    request: Request,
+    response: Response,
+    best_price_allocation: options.best_price_allocation = BestPriceAllocation.ANY,
     servers: List[ServerPKs] = Depends(search_servers),
 ) -> routers.markdown.MarkdownResponse:
     """The servers matching the filters of `/servers`, as a Markdown table, in the
-    order of the search (cheapest first by default). `limit` is at most 1000.
+    order of the search (cheapest first by default). `limit` is at most 1000, and
+    `add_total_count_header=true` adds the number of all matching servers.
 
     Used for the curated server lists of sparecores.com, which add their own title and
     `Link` header."""
-    note = _markdown_list_note(len(servers), limit, page)
-    return routers.markdown.markdown_response(markdown_pages.server_list(servers, note))
+    search = _describe_search(request, response, search_servers, len(servers))
+    return routers.markdown.markdown_response(
+        markdown_pages.server_list(servers, search, best_price_allocation)
+    )
 
 
 @app.get(
     "/text/databases",
     tags=["Web Pages as Text"],
     response_class=routers.markdown.MarkdownResponse,
-    dependencies=[Depends(check_markdown_list_limit), Depends(heavy_job_dep)],
+    dependencies=[Depends(check_markdown_list), Depends(heavy_job_dep)],
 )
 def search_databases_markdown(
-    limit: options.limit = 25,
-    page: options.page = None,
+    request: Request,
+    response: Response,
     databases: List[DatabasePKs] = Depends(search_databases),
     db: Session = Depends(get_db),
 ) -> routers.markdown.MarkdownResponse:
     """The databases matching the filters of `/databases`, as a Markdown table, in
-    the order of the search (cheapest first by default). `limit` is at most 1000."""
+    the order of the search (cheapest first by default). `limit` is at most 1000, and
+    `add_total_count_header=true` adds the number of all matching databases."""
     table = routers.markdown.databases_table(
         db, databases, with_vendor=True, sort=False
     )
-    note = _markdown_list_note(len(databases), limit, page)
-    return routers.markdown.markdown_response(markdown_pages.database_list(table, note))
+    search = _describe_search(request, response, search_databases, len(databases))
+    return routers.markdown.markdown_response(
+        markdown_pages.database_list(table, search)
+    )
 
 
 # included after the search endpoints, so the tag follows "Query Resources" in the docs

@@ -5,7 +5,35 @@ the URLs, longer than the padded width of a column, don't break the alignment of
 other columns.
 """
 
-from .format import number, page_url, price, region_name, table, value
+from ..references import BestPriceAllocation
+from .format import (
+    number,
+    page_url,
+    price,
+    product_name,
+    quantity,
+    region_name,
+    table,
+    value,
+)
+
+EFFICIENCY = "$ Efficiency"
+"""The SCore per price, as called on sparecores.com."""
+
+BEST_PRICES = {
+    BestPriceAllocation.ANY: "cheapest hourly price in USD, spot or on-demand, so "
+    "usually the spot price",
+    BestPriceAllocation.SPOT_ONLY: "cheapest hourly spot price in USD",
+    BestPriceAllocation.ONDEMAND_ONLY: "cheapest hourly on-demand price in USD",
+    BestPriceAllocation.MONTHLY: "cheapest monthly on-demand price in USD",
+}
+
+
+def efficiency_note(best_price=BestPriceAllocation.ANY) -> str:
+    return (
+        f"`{EFFICIENCY}` shows how much performance you get for your money: the "
+        f"multi-core SCore divided by the {BEST_PRICES[best_price]}."
+    )
 
 
 def _accelerators(server) -> str:
@@ -13,12 +41,12 @@ def _accelerators(server) -> str:
     if not count:
         return "-"
     model = server.accelerator_model or server.accelerator_family or "unknown"
-    return f"{number(count, 4)}x {model}"
+    return f"{quantity(count)}x {model}"
 
 
 def _cpu(server) -> str:
-    parts = (server.cpu_manufacturer, server.cpu_family, server.cpu_model)
-    return " ".join(p for p in parts if p) or "-"
+    name = product_name(server.cpu_manufacturer, server.cpu_family, server.cpu_model)
+    return name or "-"
 
 
 def server_table(servers: list, with_vendor: bool = False) -> str:
@@ -36,7 +64,7 @@ def server_table(servers: list, with_vendor: bool = False) -> str:
         "GPU",
         "Local storage GB",
         "SCore",
-        "SCore/USD",
+        EFFICIENCY,
         "On-demand $/hour",
         "Spot $/hour",
         "Page",
@@ -52,9 +80,9 @@ def server_table(servers: list, with_vendor: bool = False) -> str:
             value(s.cpu_allocation),
             value(s.cpu_architecture),
             _cpu(s),
-            number(s.memory_amount / 1024, 4) if s.memory_amount else "-",
+            quantity(s.memory_amount / 1024) if s.memory_amount else "-",
             _accelerators(s),
-            number(s.storage_size, 4) if s.storage_size else "-",
+            quantity(s.storage_size) if s.storage_size else "-",
             number(s.score),
             number(s.score_per_price),
             price(s.min_price_ondemand),
@@ -97,8 +125,8 @@ def database_table(
             value(d.engine),
             value(d.status),
             value(d.vcpus),
-            number(d.memory_amount / 1024, 4) if d.memory_amount else "-",
-            number(d.storage_size, 4) if d.storage_size else "-",
+            quantity(d.memory_amount / 1024) if d.memory_amount else "-",
+            quantity(d.storage_size) if d.storage_size else "-",
             server_references.get((d.vendor_id, d.server_id), "-"),
             number(peak_scores.get((d.vendor_id, d.database_id))),
             price(d.min_price_ondemand),
@@ -201,10 +229,10 @@ def storage_table(storages: list) -> str:
             s.storage_id,
             s.name,
             value(s.storage_type),
-            number(s.min_size, 4),
-            number(s.max_size, 4),
-            number(s.max_iops, 4),
-            number(s.max_throughput, 4),
+            quantity(s.min_size),
+            quantity(s.max_size),
+            quantity(s.max_iops),
+            quantity(s.max_throughput),
             value(s.status),
         ]
         for s in sorted(storages, key=lambda s: (value(s.storage_type), s.name))
