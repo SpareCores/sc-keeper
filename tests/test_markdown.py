@@ -309,6 +309,35 @@ def test_database_page():
     assert "### PostgreSQL (pgbench)" in response.text
 
 
+def test_underlying_server_is_shown_by_api_reference():
+    with session.sessionmaker as db:
+        database, server = db.exec(
+            select(Database, Server)
+            .join(
+                Server,
+                (Server.vendor_id == Database.vendor_id)
+                & (Server.server_id == Database.server_id),
+            )
+            .where(Database.status == Status.ACTIVE)
+            .where(Server.server_id != Server.api_reference)
+            .limit(1)
+        ).first()
+    vendor = client.get(f"/text/vendor/{database.vendor_id}").text
+    row = next(
+        line for line in vendor.splitlines() if f"/{database.api_reference}.md" in line
+    )
+    assert server.api_reference in [c.strip() for c in row.split("|")]
+    compare = client.get(
+        "/text/databases/compare",
+        params={"database": f"{database.vendor_id}/{database.api_reference}"},
+    ).text
+    assert re.search(
+        rf"^\| Underlying server +\| {re.escape(server.api_reference)} ",
+        compare,
+        re.MULTILINE,
+    )
+
+
 def test_database_prices_only_active():
     with session.sessionmaker as db:
         database = db.exec(

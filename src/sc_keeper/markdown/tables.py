@@ -66,11 +66,15 @@ def server_table(servers: list, with_vendor: bool = False) -> str:
 
 
 def database_table(
-    databases: list, peak_scores: dict, with_vendor: bool = False
+    databases: list,
+    peak_scores: dict,
+    server_references: dict,
+    with_vendor: bool = False,
 ) -> str:
     """Databases (`DatabaseWithScore`-like objects) with their specs and prices.
 
-    `peak_scores` maps (vendor_id, database_id) to the pgbench peak TPM."""
+    `peak_scores` maps (vendor_id, database_id) to the pgbench peak TPM, and
+    `server_references` maps (vendor_id, server_id) to the API reference of servers."""
     header = ["Database"] + (["Vendor"] if with_vendor else [])
     header += [
         "Family",
@@ -95,7 +99,7 @@ def database_table(
             value(d.vcpus),
             number(d.memory_amount / 1024, 4) if d.memory_amount else "-",
             number(d.storage_size, 4) if d.storage_size else "-",
-            d.server_id or "-",
+            server_references.get((d.vendor_id, d.server_id), "-"),
             number(peak_scores.get((d.vendor_id, d.database_id))),
             price(d.min_price_ondemand),
             price(d.min_price_ondemand_monthly),

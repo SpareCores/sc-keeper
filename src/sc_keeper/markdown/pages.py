@@ -764,6 +764,8 @@ def compare_databases(databases: list, meta: dict) -> str:
         rows = []
         for field in fields:
             values = [d.database.get(field) for d in databases]
+            if field == "server_id":  # an internal number for gcp
+                values = [d.server and d.server["api_reference"] for d in databases]
             if all(v in (None, [], "") for v in values):
                 continue
             unit = DATABASE_UNITS.get(field)

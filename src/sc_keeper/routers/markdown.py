@@ -137,8 +137,20 @@ def databases_table(
                 d.memory_amount or 0,
             ),
         )
-    peak_scores = pgbench_peak_scores(db, sorted({d.vendor_id for d in databases}))
-    return database_table(databases, peak_scores, with_vendor=with_vendor)
+    vendor_ids = sorted({d.vendor_id for d in databases})
+    peak_scores = pgbench_peak_scores(db, vendor_ids)
+    # the server IDs of gcp are internal numbers
+    server_references = {
+        (vendor_id, server_id): api_reference
+        for vendor_id, server_id, api_reference in db.exec(
+            select(Server.vendor_id, Server.server_id, Server.api_reference).where(
+                Server.vendor_id.in_(vendor_ids), not_archived(Server.status)
+            )
+        )
+    }
+    return database_table(
+        databases, peak_scores, server_references, with_vendor=with_vendor
+    )
 
 
 @router.get("/server/{vendor}/{server}", response_class=MarkdownResponse)
