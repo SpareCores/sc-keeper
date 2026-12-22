@@ -1,4 +1,5 @@
 import importlib
+from unittest.mock import Mock
 
 import pytest
 from fastapi.testclient import TestClient
@@ -144,6 +145,40 @@ def test_rate_limit_sliding_window(client_with_rate_limit, monkeypatch):
     assert statuses(1) == [429]
     now += 2
     assert statuses(6) == [200] * 5 + [429]
+
+
+def test_in_memory_limiter_cleanup(monkeypatch):
+    """Test that the cleanup thread only drops the clients without unexpired credits."""
+    import sc_keeper.rate_limit
+
+    class StopCleanup(Exception):
+        pass
+
+    now = 1_000_000.0
+    sleeps = []
+
+    def fake_sleep(seconds):
+        if sleeps:  # end the infinite loop after its first round
+            raise StopCleanup
+        sleeps.append(seconds)
+
+    thread = Mock()
+    monkeypatch.setattr(sc_keeper.rate_limit, "Thread", thread)
+    monkeypatch.setattr(sc_keeper.rate_limit, "sleep", fake_sleep)
+    monkeypatch.setattr(sc_keeper.rate_limit, "time", lambda: now)
+
+    limiter = sc_keeper.rate_limit.InMemoryRateLimiter(credits_per_minute=10)
+    thread.assert_called_once_with(target=limiter._cleanup_loop, daemon=True)
+    limiter.is_allowed("expired")
+    limiter.is_allowed("active")
+    now += 61
+    limiter.is_allowed("active")
+
+    # run the loop here instead of in the thread
+    with pytest.raises(StopCleanup):
+        limiter._cleanup_loop()
+    assert sleeps == [60]
+    assert set(limiter.windows) == {"active"}
 
 
 def test_rate_limit_different_endpoints_share_pool(client_with_rate_limit):
