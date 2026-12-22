@@ -13,6 +13,7 @@ from sc_crawler.tables import (
     Benchmark,
     BenchmarkScore,
     Database,
+    Region,
     Server,
     ServerPrice,
 )
@@ -158,6 +159,33 @@ def test_server_page_by_api_reference_and_id_is_the_same():
     assert (
         f"/server/{server.vendor_id}/{server.api_reference}>" in by_id.headers["link"]
     )
+
+
+def test_prices_show_the_api_reference_of_the_regions():
+    """The region IDs of gcp are internal numbers, e.g. 1000 for us-central1."""
+    with session.sessionmaker as db:
+        price, region, server = db.exec(
+            select(ServerPrice, Region, Server)
+            .join(
+                Region,
+                (Region.vendor_id == ServerPrice.vendor_id)
+                & (Region.region_id == ServerPrice.region_id),
+            )
+            .join(
+                Server,
+                (Server.vendor_id == ServerPrice.vendor_id)
+                & (Server.server_id == ServerPrice.server_id),
+            )
+            .where(ServerPrice.status == Status.ACTIVE)
+            .where(Region.region_id != Region.api_reference)
+            .limit(1)
+        ).first()
+    text = client.get(f"/text/server/{server.vendor_id}/{server.api_reference}").text
+    prices = text.split("## Prices")[1].split("\n## ")[0]
+    cells = {c.strip() for line in prices.splitlines() for c in line.split("|")}
+    assert region.api_reference in cells
+    assert region.region_id not in cells
+    assert not re.search(r"^- Cheapest .*\(\d+\)$", text, re.MULTILINE)
 
 
 def test_inactive_server_page_shows_last_known_prices():

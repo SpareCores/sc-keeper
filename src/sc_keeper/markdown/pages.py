@@ -103,6 +103,12 @@ def _price_rows(prices: list) -> dict:
     return regions
 
 
+def _region_reference(details, region_id: str) -> str:
+    """The API reference of a region, as the ID can be an internal number (gcp)."""
+    region = details.regions.get(region_id)
+    return region.api_reference if region else region_id
+
+
 def _cheapest(regions: dict, key: str):
     """The cheapest price and its region ID."""
     found = [(r[key], region_id) for region_id, r in regions.items() if key in r]
@@ -121,7 +127,7 @@ def _server_prices(details, cheapest: dict) -> str:
         rows.append(
             [
                 region_name(region) if region else region_id,
-                region_id,
+                _region_reference(details, region_id),
                 region.country_id if region else "-",
                 str(len(r["zones"])),
                 price(r.get("ondemand")),
@@ -137,7 +143,7 @@ def _server_prices(details, cheapest: dict) -> str:
         table(
             [
                 "Region",
-                "Region ID",
+                "API reference",
                 "Country",
                 "Zones",
                 "On-demand $/hour",
@@ -149,10 +155,11 @@ def _server_prices(details, cheapest: dict) -> str:
     )
 
 
-def _with_region(amount, region_id, unit: str) -> str | None:
+def _with_region(details, amount, region_id, unit: str) -> str | None:
     if amount is None:
         return None
-    return f"{price(amount)} USD/{unit} ({region_id})"
+    region = _region_reference(details, region_id)
+    return f"{price(amount)} USD/{unit} ({region})"
 
 
 def server_page(details, server_fields: list[dict], meta: dict) -> str:
@@ -229,10 +236,13 @@ def server_page(details, server_fields: list[dict], meta: dict) -> str:
             ),
             (
                 "Cheapest on-demand price",
-                _with_region(ondemand, ondemand_region, "hour"),
+                _with_region(details, ondemand, ondemand_region, "hour"),
             ),
-            ("Cheapest monthly price", _with_region(monthly, monthly_region, "month")),
-            ("Cheapest spot price", _with_region(spot, spot_region, "hour")),
+            (
+                "Cheapest monthly price",
+                _with_region(details, monthly, monthly_region, "month"),
+            ),
+            ("Cheapest spot price", _with_region(details, spot, spot_region, "hour")),
             (
                 "SCore per USD/hour",
                 number(score / lowest) if score and lowest else None,
@@ -432,7 +442,7 @@ def _database_prices(details) -> str:
         rows.append(
             [
                 region_name(region) if region else region_id,
-                region_id,
+                _region_reference(details, region_id),
                 region.country_id if region else "-",
             ]
             + [price(cell.get(config)) for config in configs]
@@ -446,7 +456,7 @@ def _database_prices(details) -> str:
     return join(
         intro,
         table(
-            ["Region", "Region ID", "Country"]
+            ["Region", "API reference", "Country"]
             + [f"{ha_label(*config)} $/hour" for config in configs],
             rows,
         ),
@@ -499,7 +509,8 @@ def database_page(details, meta: dict) -> str:
                 "Cheapest on-demand price",
                 f"{price(cheapest.price)} USD/hour, "
                 f"{price(cheapest.price * HOURS_PER_MONTH)} USD/month "
-                f"({cheapest.region_id}, {ha_label(cheapest.ha, cheapest.ha_strategy)})"
+                f"({_region_reference(details, cheapest.region_id)}, "
+                f"{ha_label(cheapest.ha, cheapest.ha_strategy)})"
                 if cheapest
                 else None,
             ),
