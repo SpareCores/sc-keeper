@@ -102,6 +102,9 @@ Fixes:
   is filled in for the servers with benchmark scores but without a current price, so
   the `benchmark_score_stressng_cpu_min` filter and the `score` method also find these;
   so is `selected_benchmark_score` of `/servers` (#144)
+- `family` method of `/server/{vendor}/{server}/similar_servers/{by}/{num}` returns no
+  servers for a server without a known family, instead of the unrelated servers of the
+  vendor without a family (#144)
 - `min_price_spot`, `min_price_ondemand` and the other prices of `/servers` and
   `/databases` filtered by `countries`, `regions` or `vendor_regions` are empty when there
   is no such price in the selected regions, instead of showing the price of another region

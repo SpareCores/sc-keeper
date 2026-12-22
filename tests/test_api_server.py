@@ -101,7 +101,7 @@ def _make_server(
     vcpus: int,
     memory: int,
     gpu: float = 0,
-    family: str = "general",
+    family: str | None = "general",
     series: str | None = None,
 ):
     return {
@@ -141,11 +141,11 @@ _SERVERS = [
     _make_server("s14", vcpus=16, memory=131072, family="memory", series="m1"),
     _make_server("s9", vcpus=4, memory=8192, gpu=2, family="gpu"),
     _make_server("s10", vcpus=8, memory=16384, gpu=4, family="gpu"),
-    # the same specs, but different scores and no prices
-    _make_server("t1", vcpus=64, memory=262144, family="ties"),
-    _make_server("t2", vcpus=64, memory=262144, family="ties"),
-    _make_server("t3", vcpus=64, memory=262144, family="ties"),
-    _make_server("t4", vcpus=64, memory=262144, family="ties"),
+    # the same specs, but different scores, and no prices or family
+    _make_server("t1", vcpus=64, memory=262144, family=None),
+    _make_server("t2", vcpus=64, memory=262144, family=None),
+    _make_server("t3", vcpus=64, memory=262144, family=None),
+    _make_server("t4", vcpus=64, memory=262144, family=None),
 ]
 
 # Scores: rough mapping  s1→100 .. s10→1000
@@ -463,6 +463,10 @@ class TestSimilarByFamily:
         data = resp.json()
         assert len(data) == 1
         assert data[0]["family"] == "compute"
+
+    def test_no_results_without_family(self, client):
+        """The servers without a family have nothing in common."""
+        assert client.get(_url("t1", "family", 5)).json() == []
 
     def test_family_no_results_for_unique_family(self, client):
         """gpu family has multiple members; s8 excluded from its own results."""

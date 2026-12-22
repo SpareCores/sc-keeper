@@ -5,6 +5,7 @@ pages, not their numbers.
 """
 
 import re
+from collections import Counter
 
 import pytest
 from fastapi.testclient import TestClient
@@ -413,6 +414,32 @@ def test_server_faq_lists_all_other_sizes_of_the_series():
     family = next(faq for faq in faqs if faq["id"] == "family")
     assert family["question"].endswith("in the m7g series?")
     assert f"includes {others} other sizes" in family["answer"]
+
+
+def test_long_families_are_limited_to_the_closest_sizes():
+    """A server with a few other sizes in its series falls back to its family."""
+    with session.sessionmaker as db:
+        servers = db.exec(
+            select(Server.vendor_id, Server.family, Server.series, Server.api_reference)
+            .where(Server.status == Status.ACTIVE)
+            .where(Server.family.isnot(None), Server.series.isnot(None))
+        ).all()
+    families = Counter((s.vendor_id, s.family) for s in servers)
+    series = Counter((s.vendor_id, s.series) for s in servers)
+    server = next(
+        s
+        for s in servers
+        if series[s.vendor_id, s.series] <= 3 and families[s.vendor_id, s.family] > 50
+    )
+    path = f"/server/{server.vendor_id}/{server.api_reference}"
+    text = client.get(f"/text{path}").text
+    others = re.search(r"^The closest 25 in size of the (\d+)\.$", text, re.MULTILINE)
+    # the family might have servers without a series too
+    assert int(others.group(1)) >= families[server.vendor_id, server.family] - 1
+    faqs = client.get(f"{path}/faq").json()
+    answer = next(f["answer_html"] for f in faqs if f["id"] == "family")
+    assert f"{others.group(1)} other sizes, the closest 25 in size being" in answer
+    assert answer.count("<a ") == 25
 
 
 def test_server_faq_counts_regions_and_zones_once():

@@ -201,6 +201,7 @@ def build_server_faqs(
     region_names: list[str],
     zone_count: int,
     similar_by_family: list,
+    family_size: int,
     similar_by_specs: list,
     similar_by_score: list,
 ) -> list[Faq]:
@@ -216,7 +217,8 @@ def build_server_faqs(
         benchmarks: the benchmark scores of the server.
         region_names: display names of the regions with prices.
         zone_count: number of zones with prices.
-        similar_by_family: all other sizes in the same series, or family.
+        similar_by_family: other sizes in the same series, or the closest in the family.
+        family_size: number of all other sizes in the series or family.
         similar_by_specs: servers with similar accelerators, vCPUs and memory.
         similar_by_score: servers with the closest SCore, empty if it has no SCore.
     """
@@ -281,13 +283,16 @@ def build_server_faqs(
         )
     if similar_by_family:
         group = size_group(server, similar_by_family)
+        sizes = _plural(family_size, "other size")
+        if len(similar_by_family) < family_size:
+            sizes += f", the closest {len(similar_by_family)} in size being"
         faqs.append(
             Faq(
                 "family",
                 f"Are there any other sized servers in the {group}?",
                 [
                     f"Yes! In addition to the {name} server, the {group} includes "
-                    f"{_plural(len(similar_by_family), 'other size')}: ",
+                    f"{sizes}: ",
                     *_link_list(similar_by_family),
                     ".",
                 ],
@@ -322,7 +327,7 @@ def size_group(server: dict, others: list) -> str:
     series = server.get("series")
     if series and all(o.series == series for o in others):
         return f"{series} series"
-    return f"{server.get('family') or 'same'} server family"
+    return f"{server['family']} server family"
 
 
 def _link_list(servers: list) -> list:

@@ -51,6 +51,10 @@ router = APIRouter()
 # other servers needed in a series to list it instead of the (broader) family
 MIN_SAME_SERIES_SERVERS = 3
 
+MAX_SAME_FAMILY_SERVERS = 25
+"""The most servers listed of a family, which can have hundreds, on the page of a server;
+a series is always listed in full."""
+
 
 @router.get("/v2/server/{vendor}/{server}")
 def get_server_without_relations(server_args: options.server_args) -> ServerBase:
@@ -101,7 +105,7 @@ def get_similar_servers(
     same instance type. When the series of the provided server is
     unknown or has only a few other servers, it falls back to the
     servers from the same family (e.g. "General Purpose"), which is a
-    broader category.
+    broader category. Without a known family, no servers are returned.
 
     The "specs" approach will prioritize the number of
     GPUs, then CPUs, lastly the amount of memory. Servers with
@@ -210,6 +214,8 @@ def get_similar_servers(
                     & (Server.server_id == live_price_query.c.server_id),
                 )
             use_series = db.exec(series_count_query).one() >= MIN_SAME_SERIES_SERVERS
+        if not use_series and not serverobj.family:
+            return []
         query = (
             query.where(Server.vendor_id == serverobj.vendor_id)
             .where(same_series if use_series else Server.family == serverobj.family)
@@ -545,6 +551,9 @@ class ServerDetails:
     benchmarks: List[dict]
     description: ServerDescription | None
     similar_by_family: List[ServerPKs]
+    """The other sizes in the series, or the closest ones in the family."""
+    family_size: int
+    """Number of all other sizes in the series or family."""
     similar_by_specs: List[ServerPKs]
     similar_by_score: List[ServerPKs]
     """Servers with the closest multi-core SCore (none if the server has no SCore)."""
@@ -566,9 +575,25 @@ class ServerDetails:
             region_names,
             zone_count,
             self.similar_by_family,
+            self.family_size,
             self.similar_by_specs,
             self.similar_by_score,
         )
+
+
+def _closest_sizes(server: dict, others: List[ServerPKs]) -> List[ServerPKs]:
+    """All servers of the same series, or the ones of the family with the closest number
+    of vCPUs and amount of memory, in the original order."""
+    if server["series"] and all(o.series == server["series"] for o in others):
+        return others
+    closest = sorted(
+        others,
+        key=lambda o: (
+            abs((o.vcpus or 0) - (server["vcpus"] or 0)),
+            abs((o.memory_amount or 0) - (server["memory_amount"] or 0)),
+        ),
+    )[:MAX_SAME_FAMILY_SERVERS]
+    return [o for o in others if o in closest]
 
 
 def get_server_details(
@@ -579,6 +604,10 @@ def get_server_details(
     server_args = (vendor_id, server["server_id"])
     prices = get_server_prices(request, server_args, only_active=False, db=db)
     active_prices = [p for p in prices if p.status == Status.ACTIVE]
+    # all other sizes (num=None is no limit), unlike on the web page
+    family = get_similar_servers(
+        request, vendor_id, server["server_id"], "family", None, db=db
+    )
     try:
         description = get_server_descriptions(server_args, db=db)
     except HTTPException:
@@ -590,10 +619,8 @@ def get_server_details(
         last_known_prices=not active_prices and bool(prices),
         benchmarks=get_server_benchmarks(server_args, db=db),
         description=description,
-        # all other sizes (num=None is no limit), unlike on the web page
-        similar_by_family=get_similar_servers(
-            request, vendor_id, server["server_id"], "family", None, db=db
-        ),
+        similar_by_family=_closest_sizes(server, family),
+        family_size=len(family),
         similar_by_specs=get_similar_servers(
             request, vendor_id, server["server_id"], "specs", 7, db=db
         ),

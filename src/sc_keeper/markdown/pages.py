@@ -395,9 +395,13 @@ def server_page(details, server_fields: list[dict], meta: dict) -> str:
     ]
 
     benchmarks = render_benchmarks([Resource(None, details.benchmarks)], meta)
+    shown = len(details.similar_by_family)
     similar = [
         join(
             f"### Other sizes in the {size_group(s, details.similar_by_family)}",
+            f"The closest {shown} in size of the {details.family_size}."
+            if shown < details.family_size
+            else "",
             server_table(details.similar_by_family),
         )
         if details.similar_by_family
