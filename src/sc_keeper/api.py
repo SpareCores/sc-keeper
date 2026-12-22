@@ -1817,6 +1817,7 @@ app.include_router(routers.markdown.router, prefix="/text", tags=["Web Pages as 
     "/server_prices",
     tags=["Query Resources"],
     dependencies=[Depends(heavy_job_dep)],
+    deprecated=True,
 )
 def search_server_prices(
     response: Response,
@@ -1858,12 +1859,13 @@ def search_server_prices(
     add_total_count_header: options.add_total_count_header = False,
     db: Session = Depends(get_db),
 ) -> List[ServerPriceWithPKs]:
-    """Prices of server types per region, zone and allocation (planned for retirement).
+    """Prices of server types per region, zone and allocation (deprecated).
 
-    **Planned for retirement:** this endpoint will be removed in the future, so
-    do not build new integrations on it. Use `/servers` to search server types
-    with their best price, and `/server/{vendor}/{server}/prices` for the prices
-    of a single server type.
+    **Deprecated:** this endpoint will be removed, so do not build new
+    integrations on it. Use `/servers` to search server types with their best
+    price, `/server/{vendor}/{server}/prices` for the prices of a single server
+    type, and the `/table/server_prices` dump or the `/snapshot` files (API key
+    required) for all prices.
 
     Returns one item per server type, zone and allocation (spot or on-demand)
     combination, so a single server type can have many results. Prices are

@@ -49,6 +49,10 @@ New features:
 
 Improvements:
 
+- `/server_prices` marked as deprecated in the API docs, as it will be removed: use
+  `/servers` for the best price of server types, `/server/{vendor}/{server}/prices`
+  for the prices of a server type, and `/table/server_prices` or the `/snapshot`
+  files (API key required) for all prices (#144)
 - `/benchmark_score_stats` marked as deprecated in the API docs: it is getting slower
   as the data grows and will be removed soon (#138)
 - `/debug` responds in milliseconds instead of about 5 seconds, as it is computed
