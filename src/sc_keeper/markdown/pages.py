@@ -22,7 +22,7 @@ from .format import (
     table,
     value,
 )
-from .tables import region_table, server_table, storage_table
+from .tables import region_table, server_table, storage_table, vendor_table
 
 SERVER_SPEC_SECTIONS = [
     ("meta", "Metadata"),
@@ -612,8 +612,23 @@ REGION_TABLE_INTRO = (
 )
 
 
+def vendors_page(vendors: list, counts: dict, compliance: dict) -> str:
+    """The Markdown copy of the page listing the vendors, see `vendor_table`."""
+    return (
+        join(
+            front_matter({"title": "Cloud vendors", "url": page_url("vendors")}),
+            f"# Cloud vendors ({len(vendors)})",
+            "Regions, zones, servers and databases are the number of currently available "
+            "ones; servers and databases are counted by type.",
+            vendor_table(vendors, counts, compliance),
+        )
+        + "\n"
+    )
+
+
 def vendor_page(
     vendor,
+    compliance: list[str],
     regions: list,
     region_counts: dict,
     servers: list,
@@ -625,6 +640,7 @@ def vendor_page(
 
     Args:
         vendor: the `Vendor`.
+        compliance: the names of the compliance frameworks of the vendor.
         regions: the regions of the vendor.
         region_counts: number of zones, servers and databases, see `region_table`.
         servers: `ServerWithScore` items of the vendor.
@@ -645,6 +661,7 @@ def vendor_page(
             ("Homepage", vendor.homepage),
             ("Headquarters", location),
             ("Founded", value(vendor.founding_year)),
+            ("Compliance", value(compliance)),
             ("Status page", vendor.status_page),
             ("Web page", url),
             ("Billing increment", f"{vendor.billing_increment_seconds} seconds")

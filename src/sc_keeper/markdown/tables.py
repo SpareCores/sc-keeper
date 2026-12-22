@@ -154,6 +154,45 @@ def region_table(regions: list, counts: dict) -> str:
     return table(header, rows)
 
 
+def vendor_table(vendors: list, counts: dict, compliance: dict) -> str:
+    """Vendors with the number of resources available at them.
+
+    `counts` has the number of `regions`, `zones`, `servers` and `databases`, each by
+    vendor ID, and `compliance` the names of the compliance frameworks by vendor ID."""
+    rows = [
+        [
+            v.vendor_id,
+            v.name,
+            v.country_id,
+            value(v.founding_year),
+            *(
+                str(counts[name].get(v.vendor_id, 0))
+                for name in ("regions", "zones", "servers", "databases")
+            ),
+            value(compliance.get(v.vendor_id)),
+            value(v.status),
+            v.homepage or "-",
+            page_url("vendor", v.vendor_id, md=True),
+        ]
+        for v in sorted(vendors, key=lambda v: v.name.lower())
+    ]
+    header = [
+        "Vendor ID",
+        "Name",
+        "Country",
+        "Founded",
+        "Regions",
+        "Zones",
+        "Servers",
+        "Databases",
+        "Compliance",
+        "Status",
+        "Homepage",
+        "Page",
+    ]
+    return table(header, rows)
+
+
 def storage_table(storages: list) -> str:
     rows = [
         [

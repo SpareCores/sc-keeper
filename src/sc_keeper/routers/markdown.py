@@ -7,6 +7,7 @@ search tables (`/text/servers`, `/text/databases`) are defined next to the searc
 `api.py`.
 """
 
+from collections import defaultdict
 from typing import Annotated, List
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
@@ -14,6 +15,7 @@ from fastapi.responses import PlainTextResponse
 from sc_crawler.table_fields import ResourceType, Status
 from sc_crawler.tables import (
     BenchmarkScore,
+    ComplianceFramework,
     Database,
     DatabasePrice,
     Region,
@@ -21,6 +23,7 @@ from sc_crawler.tables import (
     ServerPrice,
     Storage,
     Vendor,
+    VendorComplianceLink,
     Zone,
 )
 from sqlmodel import Session, and_, distinct, func, or_, select
@@ -122,6 +125,36 @@ def pgbench_peak_scores(db: Session, vendor_ids: list[str]) -> dict:
     return {(vendor_id, database_id): score for vendor_id, database_id, score in rows}
 
 
+def vendor_counts(db: Session) -> dict:
+    """The number of active regions and zones, and of servers and databases with active
+    prices, by vendor ID."""
+
+    def count(table, condition) -> dict:
+        query = select(table.vendor_id, func.count()).group_by(table.vendor_id)
+        return dict(db.exec(query.where(condition)).all())
+
+    return {
+        "regions": count(Region, Region.status == Status.ACTIVE),
+        "zones": count(Zone, Zone.status == Status.ACTIVE),
+        # the minimum prices consider the active prices only
+        "servers": count(ServerExtra, ServerExtra.min_price.isnot(None)),
+        "databases": count(DatabaseExtra, DatabaseExtra.min_price.isnot(None)),
+    }
+
+
+def vendor_compliance(db: Session) -> dict[str, list[str]]:
+    """The names of the compliance frameworks of the vendors, by vendor ID."""
+    frameworks = defaultdict(list)
+    for vendor_id, name in db.exec(
+        select(VendorComplianceLink.vendor_id, ComplianceFramework.abbreviation)
+        .join(ComplianceFramework)
+        .where(VendorComplianceLink.status == Status.ACTIVE)
+        .order_by(ComplianceFramework.abbreviation)
+    ):
+        frameworks[vendor_id].append(name)
+    return frameworks
+
+
 def region_counts(db: Session, vendor_id: str) -> dict:
     """The number of zones, and of servers and databases with active prices, by
     (vendor_id, region_id)."""
@@ -215,6 +248,16 @@ def database_markdown(
     return markdown_response(text, page_url("database", vendor, d["api_reference"]))
 
 
+@router.get("/vendors", response_class=MarkdownResponse)
+def vendors_markdown(db: Session = Depends(get_db)) -> MarkdownResponse:
+    """The sparecores.com page listing the cloud vendors as Markdown, with the number of
+    their available regions, zones, servers and databases, and their compliance
+    frameworks."""
+    vendors = db.exec(select(Vendor).where(not_archived(Vendor.status))).all()
+    text = pages.vendors_page(vendors, vendor_counts(db), vendor_compliance(db))
+    return markdown_response(text, page_url("vendors"))
+
+
 @router.get(
     "/vendor/{vendor}",
     response_class=MarkdownResponse,
@@ -238,6 +281,7 @@ def vendor_markdown(
     databases = databases_with_prices(db, Database.vendor_id == vendor)
     text = pages.vendor_page(
         vendor_obj,
+        vendor_compliance(db).get(vendor, []),
         regions,
         region_counts(db, vendor),
         servers_with_scores(db, Server.vendor_id == vendor),

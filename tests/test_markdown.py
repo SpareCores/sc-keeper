@@ -17,6 +17,7 @@ from sc_crawler.tables import (
     Server,
     ServerPrice,
     TrafficPrice,
+    Vendor,
 )
 from sqlmodel import func, select
 
@@ -366,19 +367,48 @@ def test_database_prices_only_active():
     assert len(all_prices) >= len(active)
 
 
+def _first_table(text):
+    """The rows of the first table of a page as dicts."""
+    header, _, *rows = [
+        [c.strip() for c in line.split("|")[1:-1]]
+        for line in text.splitlines()
+        if line.startswith("|")
+    ]
+    return [dict(zip(header, row, strict=True)) for row in rows]
+
+
+def test_vendors_page():
+    response = client.get("/text/vendors")
+    assert response.status_code == 200
+    assert (
+        response.headers["link"] == '<https://sparecores.com/vendors>; rel="canonical"'
+    )
+    vendors = {v["Vendor ID"]: v for v in _first_table(response.text)}
+    with session.sessionmaker as db:
+        vendor_ids = db.exec(
+            select(Vendor.vendor_id).where(Vendor.status != Status.ARCHIVED)
+        ).all()
+        servers = db.exec(
+            select(ServerPrice.server_id)
+            .where(ServerPrice.vendor_id == "hcloud")
+            .where(ServerPrice.status == Status.ACTIVE)
+            .distinct()
+        ).all()
+    assert set(vendors) == set(vendor_ids)
+    assert vendors["hcloud"]["Servers"] == str(len(servers))
+    assert "ISO 27001" in vendors["hcloud"]["Compliance"]
+    assert vendors["hcloud"]["Page"] == "https://sparecores.com/vendor/hcloud.md"
+
+
 def test_vendor_page():
     response = client.get("/text/vendor/hcloud")
     assert response.status_code == 200
     text = response.text
     assert text.startswith("---\ntitle: ")
+    assert "\n- Compliance: ISO 27001\n" in text
     assert re.search(r"^## Regions \(\d+\)$", text, re.MULTILINE)
     # the number of servers available in a region matches the server prices
-    header, _, *rows = [
-        [c.strip() for c in line.split("|")[1:-1]]
-        for line in text.split("## Regions")[1].split("\n## ")[0].splitlines()
-        if line.startswith("|")
-    ]
-    region = dict(zip(header, rows[0], strict=True))
+    region = _first_table(text.split("## Regions")[1].split("\n## ")[0])[0]
     with session.sessionmaker as db:
         servers = db.exec(
             select(ServerPrice.server_id)
@@ -488,6 +518,7 @@ def test_compare_databases():
         (SERVER, 3),
         ("/text/database/aws/x", 3),
         ("/text/vendor/aws", 5),
+        ("/text/vendors", 3),
         ("/text/servers", 5),
         ("/text/servers/compare", 10),
         ("/text/databases/compare", 10),

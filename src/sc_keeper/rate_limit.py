@@ -28,6 +28,7 @@ CUSTOM_RATE_LIMIT_COSTS: dict[str, int] = {
     "/text/servers": 5,
     "/text/databases": 5,
     "/text/vendor/": 5,
+    "/text/vendors": 3,
     "/text/server/": 3,
     "/text/database/": 3,
     "/servers": 3,
