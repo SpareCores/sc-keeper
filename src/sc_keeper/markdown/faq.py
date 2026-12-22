@@ -7,7 +7,7 @@ Ported from sc-www's `server-details-faqs.ts`. Each answer is a list of text and
 from dataclasses import dataclass
 from html import escape as html_escape
 
-from sc_crawler.table_fields import Allocation
+from sc_crawler.table_fields import Allocation, Status
 
 from .format import number, page_url, price, product_name, quantity, value
 
@@ -93,7 +93,7 @@ def _starting_prices(prices: list) -> str:
 def describe_server(server: dict, vendor, prices: list, available: bool) -> str:
     """The summary sentence of a server page, also the answer of "What is ...?".
 
-    `available` tells if the server can be ordered, i.e. it has active prices."""
+    `available` tells if the server has active prices."""
     text = server["display_name"]
     if server.get("description"):
         text += f" ({server['description']})"
@@ -163,6 +163,16 @@ def _speed(server: dict, benchmarks: list[dict]) -> str:
     )
 
 
+def _still_running(server: dict) -> str:
+    """Notes that a server has prices, but only for the customers already running it."""
+    if Status(server["status"]).is_orderable:
+        return ""
+    return (
+        f"New {server['display_name']} servers cannot be ordered, but there are still "
+        "prices for the customers running them. "
+    )
+
+
 def _price(server: dict, prices: list, available: bool) -> str:
     name = server["display_name"]
     highest = f"{price(max(p.price for p in prices))} USD per hour"
@@ -175,7 +185,7 @@ def _price(server: dict, prices: list, available: bool) -> str:
             f"pricing started at {_starting_prices(prices)}, based on the prices in "
             f"{where}, and the highest price was {highest}."
         )
-    return (
+    return _still_running(server) + (
         f"The pricing for {name} servers starts at {_starting_prices(prices)}, but the "
         "actual price depends on the selected region and zone: currently, we track the "
         f"prices in {where}, and the highest price is {highest}."
@@ -200,8 +210,9 @@ def build_server_faqs(
         server: the server as `get_server_dict` returns it.
         vendor: the `Vendor` of the server.
         prices: `ServerPrice` items in USD, as shown on the page.
-        available: if the server can be ordered, i.e. it has active prices (its
-            status alone does not tell).
+        available: if the server has active prices. Without these, it cannot be
+            ordered, whatever its status. A retired server might still have some, for
+            the customers running it.
         benchmarks: the benchmark scores of the server.
         region_names: display names of the regions with prices.
         zone_count: number of zones with prices.
@@ -247,17 +258,21 @@ def build_server_faqs(
         ]
     faqs.append(Faq("provider", f"Who is the provider of the {name} server?", provider))
     if region_names:
-        availability = (
-            "is available"
-            if available
-            else "is currently not available to order. It was last available"
-        )
+        orderable = Status(server["status"]).is_orderable
+        if not available:
+            availability = (
+                "is currently not available to order. It was last available in"
+            )
+        elif orderable:
+            availability = "is available in"
+        else:
+            availability = "cannot be ordered anymore, but still has prices in"
         faqs.append(
             Faq(
                 "regions",
                 f"Where is the {name} server available?",
                 [
-                    f"The {name} server {availability} in "
+                    f"The {name} server {availability} "
                     f"{_plural(zone_count, 'availability zone')} of the following "
                     f"{_plural(len(region_names), 'region')}: "
                     f"{', '.join(region_names)}."

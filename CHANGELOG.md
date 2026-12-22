@@ -32,9 +32,9 @@ New features:
   archived), `/text/vendors`, `/text/regions`, `/text/servers` and `/text/databases`
   (the filters of `/servers` and `/databases` as a table, at most 1000 rows), and
   `/text/servers/compare` and `/text/databases/compare` (up to 10 servers or databases
-  side by side). They return `text/markdown` with a `Link` header to the HTML page,
-  plain-text errors, a 15-minute cache TTL (5 minutes for 404), and cost 3 to 10
-  rate-limit credits (#144)
+  side by side). They return `text/markdown` with prices in USD and a `Link` header to
+  the HTML page (except for the filtered tables and comparisons), plain-text errors, a
+  15-minute cache TTL (5 minutes for 404), and cost 3 to 10 rate-limit credits (#144)
 - `/server/{vendor}/{server}/faq` endpoint: the frequently asked questions of a
   server's sparecores.com page, with the answers as plain text (`answer`) and as HTML
   with links only (`answer_html`) (#144)
@@ -99,8 +99,9 @@ Fixes:
   filters of `/databases`, is applied instead of ignored, so it drops the servers and
   databases without a value (#140)
 - `score` of `/servers` (with `only_orderable=false`) and the `similar_servers` endpoint
-  is filled in for the servers with benchmark scores but without a current price, and
-  the `score` method also finds servers similar to these (#144)
+  is filled in for the servers with benchmark scores but without a current price, so
+  the `benchmark_score_stressng_cpu_min` filter and the `score` method also find these
+  (#144)
 
 ## November 2026
 

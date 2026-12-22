@@ -156,7 +156,7 @@ def vendor_compliance(db: Session) -> dict[str, list[str]]:
 
 
 def region_counts(db: Session, vendor_id: str | None = None) -> dict:
-    """The number of zones, and of servers and databases with active prices, by
+    """The number of active zones, and of servers and databases with active prices, by
     (vendor_id, region_id), at one or all vendors."""
 
     def count(table, column, condition) -> dict:
@@ -170,7 +170,7 @@ def region_counts(db: Session, vendor_id: str | None = None) -> dict:
         return {(vendor, region): n for vendor, region, n in db.exec(query)}
 
     return {
-        "zones": count(Zone, Zone.zone_id, not_archived(Zone.status)),
+        "zones": count(Zone, Zone.zone_id, Zone.status == Status.ACTIVE),
         "servers": count(
             ServerPrice, ServerPrice.server_id, ServerPrice.status == Status.ACTIVE
         ),

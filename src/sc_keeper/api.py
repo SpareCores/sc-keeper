@@ -1756,16 +1756,19 @@ MAX_MARKDOWN_LIST = 1000
 
 def check_markdown_list(
     limit: options.limit = 25,
+    page: options.page = None,
     currency: options.currency = "USD",
 ) -> None:
-    """Refuse a Markdown table longer than `MAX_MARKDOWN_LIST` rows, or with prices not
-    in USD as its headers say, before the search."""
+    """Refuse a Markdown table longer than `MAX_MARKDOWN_LIST` rows, of an invalid page,
+    or with prices not in USD as its headers say, before the search."""
     # 0 means no limit in the searches
     if limit < 1 or limit > MAX_MARKDOWN_LIST:
         raise HTTPException(
             status_code=422,
             detail=f"limit must be between 1 and {MAX_MARKDOWN_LIST}.",
         )
+    if page is not None and page < 1:
+        raise HTTPException(status_code=422, detail="page must be at least 1.")
     if currency != "USD":
         raise HTTPException(
             status_code=422, detail="Only USD is supported in the text pages."
@@ -1787,6 +1790,8 @@ def _describe_search(request: Request, response: Response, search, count: int) -
         and name
         not in ("limit", "page", "order_by", "order_dir", "add_total_count_header")
     ]
+    if "only_orderable" not in query:  # the only default that hides results
+        filters.append("`only_orderable=true` (default)")
     limit, page = int(used("limit")), int(used("page") or 1)
     results = f"{count} on page {page}"
     # counted only when asked for, with add_total_count_header
@@ -1797,7 +1802,7 @@ def _describe_search(request: Request, response: Response, search, count: int) -
     order = OrderDir(used("order_dir")).value
     return "\n".join(
         [
-            f"- Filters: {markdown_escape(', '.join(filters)) or 'none'}",
+            f"- Filters: {markdown_escape(', '.join(filters))}",
             f"- Order: `{markdown_escape(used('order_by'))}`, {order}",
             f"- Results: {results}",
         ]

@@ -70,11 +70,16 @@ DATABASE_STORAGE_NOTE = (
 
 def _status_line(status, details) -> str:
     status = Status(status)
-    if not status.is_orderable:
-        return f"{value(status)} (not available to order)"
-    if details.last_known_prices or not details.prices:
-        return f"{value(status)} (no current price, so not available to order)"
-    return value(status)
+    has_price = details.prices and not details.last_known_prices
+    if status.is_orderable and has_price:
+        return value(status)
+    if status.is_orderable:
+        note = "no current price, so not available to order"
+    elif has_price:
+        note = "new ones cannot be ordered, the prices are for those still running"
+    else:
+        note = "not available to order"
+    return f"{value(status)} ({note})"
 
 
 def _with_unit(text: str, unit: str | None) -> str:
@@ -728,7 +733,8 @@ def database_page(details, meta: dict) -> str:
 
 
 REGION_TABLE_INTRO = (
-    "Servers and databases are the number of types currently available in the region."
+    "Zones, servers and databases are the number of currently available ones in the "
+    "region; servers and databases are counted by type."
 )
 
 
@@ -941,7 +947,7 @@ def compare_servers(servers: list, server_fields: list[dict], meta: dict) -> str
 def compare_databases(databases: list, meta: dict) -> str:
     """Databases side by side: their specs, prices and benchmarks.
 
-    `databases` are `DatabaseDetails` items."""
+    `databases` are `DatabaseDetails` items. Only their current prices are shown."""
     labels = [
         f"{d.database['vendor_id']}/{d.database['api_reference']}" for d in databases
     ]
@@ -966,13 +972,14 @@ def compare_databases(databases: list, meta: dict) -> str:
             )
         if rows:
             sections.append(join(f"### {title}", table(header, rows)))
+    current_prices = [[] if d.last_known_prices else d.prices for d in databases]
     rows = []
-    for config in _ha_labels([p for d in databases for p in d.prices]):
+    for config in _ha_labels([p for prices in current_prices for p in prices]):
         row = [f"{config} $/hour"]
-        for d in databases:
+        for prices in current_prices:
             found = [
                 p.price
-                for p in d.prices
+                for p in prices
                 if ha_label(p) == config and p.allocation == Allocation.ONDEMAND
             ]
             row.append(price(min(found)) if found else "-")
@@ -981,7 +988,7 @@ def compare_databases(databases: list, meta: dict) -> str:
         sections.append(
             join(
                 "### Prices",
-                "The cheapest on-demand price in any region per high availability "
+                "The cheapest current on-demand price in any region per high availability "
                 f"configuration, in USD. {DATABASE_STORAGE_NOTE}",
                 table(header, rows),
             )

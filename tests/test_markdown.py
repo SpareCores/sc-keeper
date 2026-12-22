@@ -311,6 +311,29 @@ def test_server_without_active_prices_is_not_available():
     assert "currently not available to order" in price
 
 
+def test_retired_server_with_prices():
+    """Retired servers cannot be ordered, but still have prices for a while, for the
+    customers running them."""
+    server = _first(
+        select(Server)
+        .join(
+            ServerExtra,
+            (Server.vendor_id == ServerExtra.vendor_id)
+            & (Server.server_id == ServerExtra.server_id),
+        )
+        .where(Server.status == Status.RETIRED, ServerExtra.min_price.isnot(None))
+    )
+    if server is None:
+        pytest.skip("no retired server with active prices in this sc-data")
+    path = f"/server/{server.vendor_id}/{server.api_reference}"
+    text = client.get(f"/text{path}").text
+    assert re.search(r"^- Status: retired \(new ones cannot be ordered", text, re.M)
+    assert re.search(r"^- Cheapest ", text, re.MULTILINE)
+    faqs = {f["id"]: f["answer"] for f in client.get(f"{path}/faq").json()}
+    assert "servers cannot be ordered, but there are still prices" in faqs["price"]
+    assert "cannot be ordered anymore, but still has prices in" in faqs["regions"]
+
+
 def test_unknown_server_is_plain_text_404():
     response = client.get("/text/server/aws/no-such-server")
     assert response.status_code == 404
@@ -477,16 +500,49 @@ def test_underlying_server_is_shown_by_api_reference():
     )
 
 
+def _unavailable_database():
+    """A database with last known prices only."""
+    has_active_price = (
+        select(DatabasePrice.database_id)
+        .where(DatabasePrice.vendor_id == Database.vendor_id)
+        .where(DatabasePrice.database_id == Database.database_id)
+        .where(DatabasePrice.status == Status.ACTIVE)
+    )
+    has_inactive_price = (
+        select(DatabasePrice.database_id)
+        .where(DatabasePrice.vendor_id == Database.vendor_id)
+        .where(DatabasePrice.database_id == Database.database_id)
+        .where(DatabasePrice.status == Status.INACTIVE)
+    )
+    return _first(
+        select(Database)
+        .where(Database.status != Status.ARCHIVED)
+        .where(~has_active_price.exists(), has_inactive_price.exists())
+    )
+
+
 def test_database_prices_only_active():
-    with session.sessionmaker as db:
-        database = db.exec(
-            select(Database).where(Database.status == Status.INACTIVE).limit(1)
-        ).first()
+    database = _unavailable_database()
     path = f"/database/{database.vendor_id}/{database.database_id}/prices"
-    active = client.get(path).json()
-    all_prices = client.get(path, params={"only_active": False}).json()
-    assert all(p["status"] == "active" for p in active)
-    assert len(all_prices) >= len(active)
+    assert client.get(path).json() == []
+    prices = client.get(path, params={"only_active": False}).json()
+    assert prices
+    assert all(p["status"] != "active" for p in prices)
+
+
+def test_compare_databases_shows_current_prices_only():
+    unavailable = _unavailable_database()
+    available = _first(
+        select(DatabasePrice).where(DatabasePrice.status == Status.ACTIVE)
+    )
+    ids = [f"{d.vendor_id}/{d.database_id}" for d in (unavailable, available)]
+    text = client.get("/text/databases/compare", params={"database": ids}).text
+    rows = _first_table(text.split("### Prices")[1])
+    assert rows
+    for row in rows:
+        _, unavailable_price, available_price = row.values()
+        assert unavailable_price == "-"
+        assert float(available_price) > 0
 
 
 def _first_table(text):
@@ -520,6 +576,11 @@ def test_vendors_page():
     assert vendors["hcloud"]["Servers"] == str(len(servers))
     assert "ISO 27001" in vendors["hcloud"]["Compliance"]
     assert vendors["hcloud"]["Page"] == "https://sparecores.com/vendor/hcloud.md"
+    # the same number of zones as in the table of the regions
+    regions = _first_table(client.get("/text/regions").text)
+    for vendor_id, vendor in vendors.items():
+        zones = [int(r["Zones"]) for r in regions if r["Vendor"] == vendor_id]
+        assert int(vendor["Zones"]) == sum(zones), vendor_id
 
 
 def test_regions_page():
@@ -586,7 +647,7 @@ def test_server_list():
     lines = response.text.splitlines()
     assert lines[0] == "## Servers"
     assert lines[2:5] == [
-        "- Filters: `vcpus_min=64`",
+        "- Filters: `vcpus_min=64`, `only_orderable=true` (default)",
         "- Order: `min_price`, asc",
         "- Results: 5 on page 1; use `limit` (max. 1000) and `page` for more",
     ]
@@ -611,9 +672,15 @@ def test_list_describes_the_search():
     assert "divided by the cheapest hourly on-demand price in USD" in text
 
 
+def test_list_describes_the_default_filter_only_when_used():
+    text = client.get("/text/databases", params={"only_orderable": False}).text
+    assert "- Filters: `only_orderable=false`\n" in text
+
+
 @pytest.mark.parametrize("path", ["/text/servers", "/text/databases"])
-def test_list_prices_are_in_usd(path):
-    assert client.get(path, params={"currency": "EUR"}).status_code == 422
+@pytest.mark.parametrize("params", [{"currency": "EUR"}, {"page": 0}, {"page": -1}])
+def test_list_refuses_other_currencies_and_invalid_pages(path, params):
+    assert client.get(path, params=params).status_code == 422
 
 
 @pytest.mark.parametrize("path", ["/text/servers", "/text/databases"])
@@ -682,7 +749,7 @@ def test_compare_databases():
         databases = db.exec(
             select(Database)
             .where(Database.vendor_id == "aws", Database.status == Status.ACTIVE)
-            .order_by(func.random())
+            .order_by(Database.database_id)
             .limit(2)
         ).all()
     response = client.get(
