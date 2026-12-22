@@ -626,6 +626,20 @@ def vendors_page(vendors: list, counts: dict, compliance: dict) -> str:
     )
 
 
+def regions_page(regions: list, counts: dict) -> str:
+    """The Markdown copy of the page listing the regions of all vendors, see
+    `region_table`."""
+    return (
+        join(
+            front_matter({"title": "Cloud regions", "url": page_url("regions")}),
+            f"# Cloud regions ({len(regions)})",
+            REGION_TABLE_INTRO + " Sorted by country and name.",
+            region_table(regions, counts, with_vendor=True),
+        )
+        + "\n"
+    )
+
+
 def vendor_page(
     vendor,
     compliance: list[str],

@@ -109,7 +109,7 @@ def database_table(
     return table(header, rows)
 
 
-def region_table(regions: list, counts: dict) -> str:
+def region_table(regions: list, counts: dict, with_vendor: bool = False) -> str:
     """Regions with their location and the number of resources available there.
 
     `counts` has the number of `zones`, `servers` and `databases`, each by
@@ -120,6 +120,7 @@ def region_table(regions: list, counts: dict) -> str:
 
     rows = [
         [
+            *([r.vendor_id] if with_vendor else []),
             r.api_reference,
             r.region_id,
             region_name(r),
@@ -137,6 +138,7 @@ def region_table(regions: list, counts: dict) -> str:
         for r in sorted(regions, key=lambda r: (r.country_id, region_name(r)))
     ]
     header = [
+        *(["Vendor"] if with_vendor else []),
         "API reference",
         "Region ID",
         "Name",

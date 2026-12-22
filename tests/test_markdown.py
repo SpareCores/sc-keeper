@@ -400,6 +400,31 @@ def test_vendors_page():
     assert vendors["hcloud"]["Page"] == "https://sparecores.com/vendor/hcloud.md"
 
 
+def test_regions_page():
+    response = client.get("/text/regions")
+    assert response.status_code == 200
+    assert (
+        response.headers["link"] == '<https://sparecores.com/regions>; rel="canonical"'
+    )
+    regions = _first_table(response.text)
+    with session.sessionmaker as db:
+        expected = db.exec(
+            select(Region.vendor_id, Region.api_reference).where(
+                Region.status != Status.ARCHIVED
+            )
+        ).all()
+    assert sorted((r["Vendor"], r["API reference"]) for r in regions) == sorted(
+        (vendor_id, reference) for vendor_id, reference in expected
+    )
+    # the same numbers as on the page of the vendor
+    vendor = client.get("/text/vendor/hcloud").text.split("## Regions")[1]
+    assert [
+        {k: v for k, v in r.items() if k != "Vendor"}
+        for r in regions
+        if r["Vendor"] == "hcloud"
+    ] == _first_table(vendor.split("\n## ")[0])
+
+
 def test_vendor_page():
     response = client.get("/text/vendor/hcloud")
     assert response.status_code == 200
@@ -519,6 +544,7 @@ def test_compare_databases():
         ("/text/database/aws/x", 3),
         ("/text/vendor/aws", 5),
         ("/text/vendors", 3),
+        ("/text/regions", 3),
         ("/text/servers", 5),
         ("/text/servers/compare", 10),
         ("/text/databases/compare", 10),

@@ -155,17 +155,19 @@ def vendor_compliance(db: Session) -> dict[str, list[str]]:
     return frameworks
 
 
-def region_counts(db: Session, vendor_id: str) -> dict:
+def region_counts(db: Session, vendor_id: str | None = None) -> dict:
     """The number of zones, and of servers and databases with active prices, by
-    (vendor_id, region_id)."""
+    (vendor_id, region_id), at one or all vendors."""
 
     def count(table, column, condition) -> dict:
-        rows = db.exec(
+        query = (
             select(table.vendor_id, table.region_id, func.count(distinct(column)))
-            .where(table.vendor_id == vendor_id, condition)
+            .where(condition)
             .group_by(table.vendor_id, table.region_id)
         )
-        return {(vendor, region): n for vendor, region, n in rows}
+        if vendor_id:
+            query = query.where(table.vendor_id == vendor_id)
+        return {(vendor, region): n for vendor, region, n in db.exec(query)}
 
     return {
         "zones": count(Zone, Zone.zone_id, not_archived(Zone.status)),
@@ -246,6 +248,19 @@ def database_markdown(
     text = pages.database_page(details, benchmark_meta(db))
     d = details.database
     return markdown_response(text, page_url("database", vendor, d["api_reference"]))
+
+
+@router.get(
+    "/regions",
+    response_class=MarkdownResponse,
+    dependencies=[Depends(heavy_job_dep)],
+)
+def regions_markdown(db: Session = Depends(get_db)) -> MarkdownResponse:
+    """The sparecores.com page listing the regions of all vendors as Markdown: their
+    location, founding year, and the number of zones, servers and databases."""
+    regions = db.exec(select(Region).where(not_archived(Region.status))).all()
+    text = pages.regions_page(regions, region_counts(db))
+    return markdown_response(text, page_url("regions"))
 
 
 @router.get("/vendors", response_class=MarkdownResponse)
