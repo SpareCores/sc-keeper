@@ -398,6 +398,16 @@ def compare_servers_markdown(
             or_(*[and_(Server.vendor_id == v, Server.server_id == s) for v, s in pks]),
         )
     }
+    # the cached lookup of the names might still have a server dropped by a data update
+    dropped = [
+        f"{vendor}/{server_id}"
+        for vendor, server_id in pks
+        if (vendor, server_id) not in found
+    ]
+    if dropped:
+        raise HTTPException(
+            status_code=404, detail=f"Unknown server(s): {', '.join(dropped)}"
+        )
     servers = [(found[pk], get_server_benchmarks(pk, db=db)) for pk in pks]
     text = pages.compare_servers(
         servers, table_metadata_server(db)["fields"], benchmark_meta(db)

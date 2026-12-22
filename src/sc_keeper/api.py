@@ -402,10 +402,11 @@ async def markdown_validation_exception_handler(
 ):
     """Invalid parameters of the text pages as plain text, the others as JSON."""
     if request.url.path.startswith("/text/"):
-        errors = "\n".join(
+        # without duplicates, as some parameters are used by more than one dependency
+        errors = dict.fromkeys(
             f"{'.'.join(str(x) for x in e['loc'])}: {e['msg']}" for e in exc.errors()
         )
-        return PlainTextResponse(errors, status_code=422)
+        return PlainTextResponse("\n".join(errors), status_code=422)
     return await request_validation_exception_handler(request, exc)
 
 

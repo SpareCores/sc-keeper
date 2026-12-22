@@ -6,6 +6,7 @@ pages, not their numbers.
 
 import re
 from collections import Counter
+from unittest.mock import patch
 
 import pytest
 from fastapi.testclient import TestClient
@@ -31,6 +32,7 @@ from sqlmodel import func, select
 
 from sc_keeper.api import app
 from sc_keeper.database import session
+from sc_keeper.helpers import get_server_dicts
 from sc_keeper.markdown.benchmark_tables import (
     EXCLUDED_BENCHMARKS,
     Resource,
@@ -875,6 +877,24 @@ def test_compare_servers_errors():
     assert too_many.status_code == 422
     assert too_many.headers["content-type"].startswith("text/plain")
     assert client.get("/text/servers/compare").status_code == 422
+
+
+def test_compare_servers_dropped_by_a_data_update():
+    """The lookup of the names is cached, so it might have servers not in the database."""
+    dropped = {"server_id": "dropped"}
+    with patch.dict(get_server_dicts()["aws"], dropped=dropped):
+        response = client.get(
+            "/text/servers/compare", params={"server": ["aws/m7g.large", "aws/dropped"]}
+        )
+    assert response.status_code == 404
+    assert response.text == "Unknown server(s): aws/dropped"
+
+
+def test_validation_errors_are_shown_once():
+    response = client.get("/text/servers", params={"limit": "x"})
+    assert response.status_code == 422
+    assert response.text.startswith("query.limit: ")
+    assert len(response.text.splitlines()) == 1
 
 
 def test_compare_databases():
