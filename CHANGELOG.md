@@ -61,6 +61,9 @@ Improvements:
   servers with equally close specs by how close their SCore is, the ones without a SCore
   last, instead of alphabetically, which listed mostly the servers of a single vendor
   (#144)
+- Clearer field names and units in `/table/server/meta`, e.g. `Hardware Virtualization`
+  instead of `Hw Virt`, `Included Outbound Traffic` instead of `Outbound Traffic`, and
+  the unit of `average_time_to_start` and `scalability` (#144)
 - `/benchmark_score_stats` marked as deprecated in the API docs: it is getting slower
   as the data grows and will be removed soon (#138)
 - `/debug` responds in milliseconds instead of about 5 seconds, as it is computed
