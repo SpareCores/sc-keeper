@@ -109,24 +109,49 @@ def database_table(
     return table(header, rows)
 
 
-def region_table(regions: list, zone_counts: dict) -> str:
-    """Regions with their location; `zone_counts` maps region IDs to zone counts."""
+def region_table(regions: list, counts: dict) -> str:
+    """Regions with their location and the number of resources available there.
+
+    `counts` has the number of `zones`, `servers` and `databases`, each by
+    (vendor_id, region_id)."""
+
+    def count(name: str, region) -> str:
+        return str(counts[name].get((region.vendor_id, region.region_id), 0))
+
     rows = [
         [
+            r.api_reference,
             r.region_id,
             region_name(r),
             r.country_id,
             ", ".join(x for x in (r.city, r.state) if x) or "-",
-            str(zone_counts.get(r.region_id, 0)),
+            value(r.founding_year),
+            count("zones", r),
+            count("servers", r),
+            count("databases", r),
             value(r.green_energy),
+            f"{r.lat:.2f}" if r.lat is not None else "-",
+            f"{r.lon:.2f}" if r.lon is not None else "-",
             value(r.status),
         ]
         for r in sorted(regions, key=lambda r: (r.country_id, region_name(r)))
     ]
-    return table(
-        ["Region ID", "Name", "Country", "City", "Zones", "Green energy", "Status"],
-        rows,
-    )
+    header = [
+        "API reference",
+        "Region ID",
+        "Name",
+        "Country",
+        "City",
+        "Founded",
+        "Zones",
+        "Servers",
+        "Databases",
+        "Green energy",
+        "Latitude",
+        "Longitude",
+        "Status",
+    ]
+    return table(header, rows)
 
 
 def storage_table(storages: list) -> str:

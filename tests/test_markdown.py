@@ -371,6 +371,23 @@ def test_vendor_page():
     text = response.text
     assert text.startswith("---\ntitle: ")
     assert re.search(r"^## Regions \(\d+\)$", text, re.MULTILINE)
+    # the number of servers available in a region matches the server prices
+    header, _, *rows = [
+        [c.strip() for c in line.split("|")[1:-1]]
+        for line in text.split("## Regions")[1].split("\n## ")[0].splitlines()
+        if line.startswith("|")
+    ]
+    region = dict(zip(header, rows[0], strict=True))
+    with session.sessionmaker as db:
+        servers = db.exec(
+            select(ServerPrice.server_id)
+            .where(ServerPrice.vendor_id == "hcloud")
+            .where(ServerPrice.region_id == region["Region ID"])
+            .where(ServerPrice.status == Status.ACTIVE)
+            .distinct()
+        ).all()
+    assert int(region["Servers"]) == len(servers) > 0
+    assert re.fullmatch(r"-?\d+\.\d\d", region["Latitude"])
     assert re.search(r"^## Servers \(\d+\)$", text, re.MULTILINE)
     assert "https://sparecores.com/server/hcloud/" in text
     assert response.headers["link"].startswith("<https://sparecores.com/vendor/hcloud>")

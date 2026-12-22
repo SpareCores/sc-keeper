@@ -7,7 +7,6 @@ search tables (`/text/servers`, `/text/databases`) are defined next to the searc
 `api.py`.
 """
 
-from collections import Counter
 from typing import Annotated, List
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
@@ -16,13 +15,15 @@ from sc_crawler.table_fields import ResourceType, Status
 from sc_crawler.tables import (
     BenchmarkScore,
     Database,
+    DatabasePrice,
     Region,
     Server,
+    ServerPrice,
     Storage,
     Vendor,
     Zone,
 )
-from sqlmodel import Session, and_, or_, select
+from sqlmodel import Session, and_, distinct, func, or_, select
 
 from ..database import get_db
 from ..helpers import get_database_dict, get_server_dict, not_archived
@@ -121,6 +122,31 @@ def pgbench_peak_scores(db: Session, vendor_ids: list[str]) -> dict:
     return {(vendor_id, database_id): score for vendor_id, database_id, score in rows}
 
 
+def region_counts(db: Session, vendor_id: str) -> dict:
+    """The number of zones, and of servers and databases with active prices, by
+    (vendor_id, region_id)."""
+
+    def count(table, column, condition) -> dict:
+        rows = db.exec(
+            select(table.vendor_id, table.region_id, func.count(distinct(column)))
+            .where(table.vendor_id == vendor_id, condition)
+            .group_by(table.vendor_id, table.region_id)
+        )
+        return {(vendor, region): n for vendor, region, n in rows}
+
+    return {
+        "zones": count(Zone, Zone.zone_id, not_archived(Zone.status)),
+        "servers": count(
+            ServerPrice, ServerPrice.server_id, ServerPrice.status == Status.ACTIVE
+        ),
+        "databases": count(
+            DatabasePrice,
+            DatabasePrice.database_id,
+            DatabasePrice.status == Status.ACTIVE,
+        ),
+    }
+
+
 def databases_table(
     db: Session, databases: list, with_vendor: bool, sort: bool = True
 ) -> str:
@@ -206,20 +232,13 @@ def vendor_markdown(
     regions = db.exec(
         select(Region).where(Region.vendor_id == vendor, not_archived(Region.status))
     ).all()
-    zone_counts = Counter(
-        db.exec(
-            select(Zone.region_id).where(
-                Zone.vendor_id == vendor, not_archived(Zone.status)
-            )
-        ).all()
-    )
     storages = db.exec(
         select(Storage).where(Storage.vendor_id == vendor, not_archived(Storage.status))
     ).all()
     text = pages.vendor_page(
         vendor_obj,
         regions,
-        zone_counts,
+        region_counts(db, vendor),
         servers_with_scores(db, Server.vendor_id == vendor),
         databases_table(
             db,

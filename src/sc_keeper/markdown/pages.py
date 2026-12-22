@@ -607,10 +607,15 @@ def database_page(details, meta: dict) -> str:
     )
 
 
+REGION_TABLE_INTRO = (
+    "Servers and databases are the number of types currently available in the region."
+)
+
+
 def vendor_page(
     vendor,
     regions: list,
-    zone_counts: dict,
+    region_counts: dict,
     servers: list,
     databases_table: str,
     storages: list,
@@ -620,7 +625,7 @@ def vendor_page(
     Args:
         vendor: the `Vendor`.
         regions: the regions of the vendor.
-        zone_counts: number of zones by region ID.
+        region_counts: number of zones, servers and databases, see `region_table`.
         servers: `ServerWithScore` items of the vendor.
         databases_table: the table of the databases of the vendor (empty if none).
         storages: the `Storage` types of the vendor.
@@ -660,7 +665,11 @@ def vendor_page(
             ),
             f"# {vendor.name}",
             details,
-            join(f"## Regions ({len(regions)})", region_table(regions, zone_counts)),
+            join(
+                f"## Regions ({len(regions)})",
+                REGION_TABLE_INTRO,
+                region_table(regions, region_counts),
+            ),
             join(
                 f"## Servers ({len(servers)})",
                 "All server types, whatever their status, with the cheapest current "
