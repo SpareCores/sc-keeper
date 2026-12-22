@@ -141,6 +141,11 @@ _SERVERS = [
     _make_server("s14", vcpus=16, memory=131072, family="memory", series="m1"),
     _make_server("s9", vcpus=4, memory=8192, gpu=2, family="gpu"),
     _make_server("s10", vcpus=8, memory=16384, gpu=4, family="gpu"),
+    # the same specs, but different scores and no prices
+    _make_server("t1", vcpus=64, memory=262144, family="ties"),
+    _make_server("t2", vcpus=64, memory=262144, family="ties"),
+    _make_server("t3", vcpus=64, memory=262144, family="ties"),
+    _make_server("t4", vcpus=64, memory=262144, family="ties"),
 ]
 
 # Scores: rough mapping  s1→100 .. s10→1000
@@ -155,6 +160,9 @@ _SCORE_MAP = {
     "s8": 150,
     "s9": 300,
     "s10": 600,
+    "t1": 10000,
+    "t3": 5000,
+    "t4": 9000,
 }
 
 # On-demand hourly prices in USD (in us-east-1, country=US)
@@ -541,6 +549,13 @@ class TestSimilarBySpecs:
                 i for i, d in enumerate(data) if d["accelerator_count"] > 0
             )
             assert first_gpu_idx >= len(gpu_zero)
+
+    def test_score_without_price(self, client):
+        """Servers without a price still have a SCore, and are found by it."""
+        data = client.get(_url("t1", "score", 1)).json()
+        assert data[0]["server_id"] == "t4"
+        assert data[0]["score"] == 9000
+        assert data[0]["min_price"] is None
 
     def test_specs_excludes_self(self, client):
         resp = client.get(_url("s5", "specs", 9))

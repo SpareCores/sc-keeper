@@ -91,6 +91,9 @@ Fixes:
   `benchmark_score_min`, `benchmark_score_per_price_min` and `continuous_backups_min`
   filters of `/databases`, is applied instead of ignored, so it drops the servers and
   databases without a value (#140)
+- `score` of `/servers` (with `only_orderable=false`) and the `similar_servers` endpoint
+  is filled in for the servers with benchmark scores but without a current price, and
+  the `score` method also finds servers similar to these (#144)
 
 ## November 2026
 

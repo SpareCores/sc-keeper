@@ -144,7 +144,8 @@ Built at startup (`views.py`) and stored alongside the crawler tables:
 
 - **`ServerExtra`** (`vendor_id`, `server_id`): `score` (`stress_ng:bestn`),
   `score1` (`stress_ng:best1`), `score_per_price`, and USD-normalised `min_price`,
-  `min_price_spot`, `min_price_ondemand` (hourly) and `min_price_ondemand_monthly`.
+  `min_price_spot`, `min_price_ondemand` (hourly) and `min_price_ondemand_monthly`. It
+  has a row for every server, so check the columns to see if there is a price or score.
 - **`DatabaseExtra`** (`vendor_id`, `database_id`): USD-normalised `min_price`,
   `min_price_ondemand`, `min_price_ondemand_monthly`.
 - **`ServerBenchmarkFamily`** (`vendor_id`, `server_id`, `benchmark_family`): the
