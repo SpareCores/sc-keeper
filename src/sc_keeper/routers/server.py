@@ -59,6 +59,12 @@ def get_server_without_relations(server_args: options.server_args) -> ServerBase
     return get_server_dict(vendor_id, server_id)
 
 
+def _get_score(server: Server, db: Session) -> float | None:
+    """The multi-core SCore of a server."""
+    extra = db.get(ServerExtra, (server.vendor_id, server.server_id))
+    return extra.score if extra else None
+
+
 @router.get("/server/{vendor}/{server}/similar_servers/{by}/{num}")
 def get_similar_servers(
     request: Request,
@@ -98,7 +104,9 @@ def get_similar_servers(
     broader category.
 
     The "specs" approach will prioritize the number of
-    GPUs, then CPUs, lastly the amount of memory.
+    GPUs, then CPUs, lastly the amount of memory. Servers with
+    equally close specs are ordered by how close their multi-core
+    SCore is, the ones without a SCore last.
 
     The "score" method will find the servers with the closest
     performance using the multi-core SCore.
@@ -212,15 +220,13 @@ def get_similar_servers(
         query = query.order_by(
             func.abs(Server.accelerator_count - serverobj.accelerator_count) * 10e6
             + func.abs(Server.vcpus - serverobj.vcpus) * 10e3
-            + func.abs(Server.memory_amount - serverobj.memory_amount) / 1e03
+            + func.abs(Server.memory_amount - serverobj.memory_amount) / 1e03,
+            ServerExtra.score.is_(None),
+            func.abs(ServerExtra.score - _get_score(serverobj, db)),
         )
 
     if by == "score":
-        baseline_score = db.exec(
-            select(ServerExtra.score)
-            .where(ServerExtra.vendor_id == serverobj.vendor_id)
-            .where(ServerExtra.server_id == serverobj.server_id)
-        ).first()
+        baseline_score = _get_score(serverobj, db)
         if baseline_score is None:
             return []
         query = query.where(ServerExtra.score.isnot(None)).order_by(

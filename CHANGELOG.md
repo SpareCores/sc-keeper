@@ -57,6 +57,10 @@ Improvements:
   `/servers` for the best price of server types, `/server/{vendor}/{server}/prices`
   for the prices of a server type, and `/table/server_prices` or the `/snapshot`
   files (API key required) for all prices (#144)
+- `specs` method of `/server/{vendor}/{server}/similar_servers/{by}/{num}` orders the
+  servers with equally close specs by how close their SCore is, the ones without a SCore
+  last, instead of alphabetically, which listed mostly the servers of a single vendor
+  (#144)
 - `/benchmark_score_stats` marked as deprecated in the API docs: it is getting slower
   as the data grows and will be removed soon (#138)
 - `/debug` responds in milliseconds instead of about 5 seconds, as it is computed

@@ -550,6 +550,14 @@ class TestSimilarBySpecs:
             )
             assert first_gpu_idx >= len(gpu_zero)
 
+    def test_same_specs_ordered_by_score(self, client):
+        """Closest SCore first, and the servers without a SCore last."""
+        data = client.get(_url("t1", "specs", 3)).json()
+        assert [d["server_id"] for d in data] == ["t4", "t3", "t2"]
+        # no SCore to compare with
+        data = client.get(_url("t2", "specs", 3)).json()
+        assert {d["server_id"] for d in data} == {"t1", "t3", "t4"}
+
     def test_score_without_price(self, client):
         """Servers without a price still have a SCore, and are found by it."""
         data = client.get(_url("t1", "score", 1)).json()
