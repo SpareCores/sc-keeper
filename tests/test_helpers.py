@@ -1,6 +1,27 @@
 """Tests for helper functions."""
 
-from sc_keeper.helpers import get_sort_key_for_benchmark_configs
+import pytest
+from fastapi import HTTPException
+
+from sc_keeper.helpers import (
+    get_database_dict,
+    get_database_dicts,
+    get_server_dict,
+    get_server_dicts,
+    get_sort_key_for_benchmark_configs,
+)
+
+
+@pytest.mark.parametrize(
+    "lookup,cached",
+    [(get_server_dict, get_server_dicts), (get_database_dict, get_database_dicts)],
+)
+def test_unknown_names_are_not_cached(lookup, cached):
+    for vendor, name in (("no-such-vendor", "x"), ("aws", "no-such-name")):
+        with pytest.raises(HTTPException):
+            lookup(vendor, name)
+    assert "no-such-vendor" not in cached()
+    assert "no-such-name" not in cached()["aws"]
 
 
 def _sorted(items):

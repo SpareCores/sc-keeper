@@ -52,7 +52,8 @@ def get_server_dicts():
 
 
 def get_server_dict(vendor: str, server: str):
-    serverobj = get_server_dicts()[vendor][server]
+    # indexing the nested defaultdict would store the unknown names
+    serverobj = get_server_dicts().get(vendor, {}).get(server)
     if serverobj:
         return serverobj
     raise HTTPException(status_code=404, detail="Server not found")
@@ -98,7 +99,7 @@ def get_database_dicts():
 
 
 def get_database_dict(vendor: str, database: str):
-    databaseobj = get_database_dicts()[vendor][database]
+    databaseobj = get_database_dicts().get(vendor, {}).get(database)
     if databaseobj:
         return databaseobj
     raise HTTPException(status_code=404, detail="Database not found")

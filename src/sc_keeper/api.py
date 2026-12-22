@@ -1,12 +1,19 @@
 from contextlib import asynccontextmanager, suppress
 from importlib.metadata import version
 from importlib.resources import files
+from inspect import signature
 from os import environ
 from typing import List
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi.exception_handlers import (
+    http_exception_handler,
+    request_validation_exception_handler,
+)
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.docs import get_redoc_html
+from fastapi.responses import PlainTextResponse
 from sc_crawler.table_fields import (
     AcceleratorType,
     ResourceType,
@@ -35,6 +42,7 @@ from sc_crawler.tables import (
 )
 from sqlalchemy.orm import aliased, contains_eager, selectinload
 from sqlmodel import Session, String, case, exists, func, or_, select
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import parameters as options
 from . import routers
@@ -62,6 +70,8 @@ from .helpers import (
 )
 from .limits import heavy_job_dep
 from .logger import LogMiddleware
+from .markdown import pages as markdown_pages
+from .markdown.format import escape as markdown_escape
 from .openapi_extras import add_enum_descriptions
 from .queries import (
     gen_benchmark_query,
@@ -83,6 +93,7 @@ from .references import (
     PriceBreakdown,
     RegionPKs,
     ServerPKs,
+    ServerPriceWithMonthly,
     ServerPriceWithPKs,
     StoragePriceWithPKs,
     TrafficPriceWithPKsWithMonthlyTraffic,
@@ -203,6 +214,9 @@ ServerPKs.model_config["json_schema_extra"]["examples"][0]["score_per_price"] = 
 
 Storage.model_config["json_schema_extra"] = {
     "examples": [example_data["storage"].model_dump()]
+}
+ServerPriceWithMonthly.model_config["json_schema_extra"] = {
+    "examples": [example_data["prices"][0].model_dump() | {"price_monthly": 42}]
 }
 ServerPriceWithPKs.model_config["json_schema_extra"] = {
     "examples": [
@@ -368,6 +382,34 @@ app.include_router(
 app.include_router(routers.server.router, tags=["Server Details"])
 app.include_router(routers.database.router, tags=["Database Details"])
 app.include_router(routers.ai.router, prefix="/ai", tags=["AI Helpers"])
+
+
+@app.exception_handler(StarletteHTTPException)
+async def markdown_http_exception_handler(
+    request: Request, exc: StarletteHTTPException
+):
+    """Errors of the text pages as plain text, the others as JSON."""
+    if request.url.path.startswith("/text/"):
+        return PlainTextResponse(
+            str(exc.detail), status_code=exc.status_code, headers=exc.headers
+        )
+    return await http_exception_handler(request, exc)
+
+
+@app.exception_handler(RequestValidationError)
+async def markdown_validation_exception_handler(
+    request: Request, exc: RequestValidationError
+):
+    """Invalid parameters of the text pages as plain text, the others as JSON."""
+    if request.url.path.startswith("/text/"):
+        # without duplicates, as some parameters are used by more than one dependency
+        errors = dict.fromkeys(
+            f"{'.'.join(str(x) for x in e['loc'])}: {e['msg']}" for e in exc.errors()
+        )
+        return PlainTextResponse("\n".join(errors), status_code=422)
+    return await request_validation_exception_handler(request, exc)
+
+
 app.include_router(
     routers.inspector.router, prefix="/inspector", tags=["Inspector (internal)"]
 )
@@ -1074,14 +1116,22 @@ def search_servers(
         server_extra = next(items)
         benchmark_score = next(items) if benchmark_id else None
         if live_price_query is not None:
-            lp_min, lp_spot, lp_ondemand, lp_monthly = (
+            (
+                compute_min_price,
+                compute_min_price_spot,
+                compute_min_price_ondemand,
+                compute_min_price_ondemand_monthly,
+            ) = (
                 next(items),
                 next(items),
                 next(items),
                 next(items),
             )
         else:
-            lp_min = lp_spot = lp_ondemand = lp_monthly = None
+            compute_min_price = server_extra.min_price
+            compute_min_price_spot = server_extra.min_price_spot
+            compute_min_price_ondemand = server_extra.min_price_ondemand
+            compute_min_price_ondemand_monthly = server_extra.min_price_ondemand_monthly
         traffic_inbound_monthly_price = (
             next(items) or 0 if inbound_traffic_query is not None else 0
         )
@@ -1105,21 +1155,6 @@ def search_servers(
 
         with suppress(Exception):
             server.score = server_extra.score
-            compute_min_price = lp_min if lp_min is not None else server_extra.min_price
-            compute_min_price_spot = (
-                lp_spot if lp_spot is not None else server_extra.min_price_spot
-            )
-            compute_min_price_ondemand = (
-                lp_ondemand
-                if lp_ondemand is not None
-                else server_extra.min_price_ondemand
-            )
-            compute_min_price_ondemand_monthly = (
-                lp_monthly
-                if lp_monthly is not None
-                else server_extra.min_price_ondemand_monthly
-            )
-
             server.min_price_spot = add_extra_to_price(
                 compute_min_price_spot, extra_hourly_price, _PRICE_NDIGITS
             )
@@ -1641,9 +1676,19 @@ def search_databases(
         database_extra = next(items)
         benchmark_score = next(items) if benchmark_query is not None else None
         if live_price_query is not None:
-            lp_min, lp_ondemand, lp_monthly = next(items), next(items), next(items)
+            (
+                compute_min_price,
+                compute_min_price_ondemand,
+                compute_min_price_ondemand_monthly,
+            ) = next(items), next(items), next(items)
         else:
-            lp_min = lp_ondemand = lp_monthly = None
+            compute_min_price = database_extra and database_extra.min_price
+            compute_min_price_ondemand = (
+                database_extra and database_extra.min_price_ondemand
+            )
+            compute_min_price_ondemand_monthly = (
+                database_extra and database_extra.min_price_ondemand_monthly
+            )
         extra_storage_monthly_price = (
             next(items) or 0 if storage_query is not None else 0
         )
@@ -1652,20 +1697,6 @@ def search_databases(
         database = DatabasePKs.model_validate(database_data)
 
         with suppress(Exception):
-            compute_min_price = (
-                lp_min if lp_min is not None else database_extra.min_price
-            )
-            compute_min_price_ondemand = (
-                lp_ondemand
-                if lp_ondemand is not None
-                else database_extra.min_price_ondemand
-            )
-            compute_min_price_ondemand_monthly = (
-                lp_monthly
-                if lp_monthly is not None
-                else database_extra.min_price_ondemand_monthly
-            )
-
             database.min_price_ondemand = add_extra_to_price(
                 compute_min_price_ondemand,
                 extra_storage_hourly_price,
@@ -1709,10 +1740,151 @@ def search_databases(
     return databaselist
 
 
+MAX_MARKDOWN_LIST = 1000
+"""The most servers or databases in a Markdown table."""
+
+
+def check_markdown_list(
+    limit: options.limit = 25,
+    page: options.page = None,
+    currency: options.currency = "USD",
+) -> None:
+    """Refuse a Markdown table longer than `MAX_MARKDOWN_LIST` rows, of an invalid page,
+    or with prices not in USD as its headers say, before the search."""
+    # 0 means no limit in the searches
+    if limit < 1 or limit > MAX_MARKDOWN_LIST:
+        raise HTTPException(
+            status_code=422,
+            detail=f"limit must be between 1 and {MAX_MARKDOWN_LIST}.",
+        )
+    if page is not None and page < 1:
+        raise HTTPException(status_code=422, detail="page must be at least 1.")
+    if currency != "USD":
+        raise HTTPException(
+            status_code=422, detail="Only USD is supported in the text pages."
+        )
+
+
+PRICE_EXTRAS = {
+    "monthly_inbound_traffic": "the selected inbound traffic",
+    "monthly_outbound_traffic": "the selected outbound traffic",
+    "extra_storage_size": "the selected extra storage",
+}
+"""Parameters of the searches that add to the prices of the servers or databases."""
+
+
+def _describe_search(request: Request, response: Response, search, count: int) -> str:
+    """The filters, order and page of the results of a `search` function."""
+    params = signature(search).parameters
+    query = request.query_params
+
+    def used(name: str):
+        return query.get(name, params[name].default)
+
+    filters = [
+        f"`{name}={value.replace('`', '')}`"
+        for name, value in query.multi_items()
+        if name in params
+        and name
+        not in ("limit", "page", "order_by", "order_dir", "add_total_count_header")
+    ]
+    if "only_orderable" not in query:  # the only default that hides results
+        filters.append("`only_orderable=true` (default)")
+    limit, page = int(used("limit")), int(used("page") or 1)
+    results = f"{count} on page {page}"
+    # counted only when asked for, with add_total_count_header
+    if total := response.headers.get("X-Total-Count"):
+        results += f", {total} in total"
+    if count == limit:
+        results += f"; use `limit` (max. {MAX_MARKDOWN_LIST}) and `page` for more"
+    order = "none"
+    if used("order_by"):
+        direction = OrderDir(used("order_dir")).value
+        order = f"`{markdown_escape(used('order_by'))}`, {direction}"
+    lines = [
+        f"- Filters: {markdown_escape(', '.join(filters))}",
+        f"- Order: {order}",
+        f"- Results: {results}",
+    ]
+    extras = [
+        text for name, text in PRICE_EXTRAS.items() if query.get(name, "0") != "0"
+    ]
+    if extras:
+        lines.append(f"- Prices: include the cost of {' and '.join(extras)}")
+    return "\n".join(lines)
+
+
+def _list_response(
+    text: str, search_response: Response
+) -> routers.markdown.MarkdownResponse:
+    """The Markdown of a list, with the total count header set by the search, as FastAPI
+    drops the headers of the injected response when another one is returned."""
+    response = routers.markdown.markdown_response(text)
+    if total := search_response.headers.get("X-Total-Count"):
+        response.headers["X-Total-Count"] = total
+    return response
+
+
+@app.get(
+    "/text/servers",
+    tags=["Web Pages as Text"],
+    response_class=routers.markdown.MarkdownResponse,
+    dependencies=[Depends(check_markdown_list), Depends(heavy_job_dep)],
+)
+def search_servers_markdown(
+    request: Request,
+    response: Response,
+    best_price_allocation: options.best_price_allocation = BestPriceAllocation.ANY,
+    benchmark_id: options.benchmark_id = None,
+    servers: List[ServerPKs] = Depends(search_servers),
+) -> routers.markdown.MarkdownResponse:
+    """The servers matching the filters of `/servers`, as a Markdown table, in the
+    order of the search (cheapest first by default). `limit` is at most 1000, and
+    `add_total_count_header=true` adds the number of all matching servers.
+
+    Used for the curated server lists of sparecores.com, which add their own title and
+    `Link` header."""
+    search = _describe_search(request, response, search_servers, len(servers))
+    text = markdown_pages.server_list(
+        servers, search, best_price_allocation, benchmark_id
+    )
+    return _list_response(text, response)
+
+
+@app.get(
+    "/text/databases",
+    tags=["Web Pages as Text"],
+    response_class=routers.markdown.MarkdownResponse,
+    dependencies=[Depends(check_markdown_list), Depends(heavy_job_dep)],
+)
+def search_databases_markdown(
+    request: Request,
+    response: Response,
+    benchmark_id: options.benchmark_id = None,
+    extra_storage_size: options.database_extra_storage_size = 0,
+    databases: List[DatabasePKs] = Depends(search_databases),
+    db: Session = Depends(get_db),
+) -> routers.markdown.MarkdownResponse:
+    """The databases matching the filters of `/databases`, as a Markdown table, in
+    the order of the search (cheapest first by default). `limit` is at most 1000, and
+    `add_total_count_header=true` adds the number of all matching databases."""
+    table = routers.markdown.databases_table(
+        db, databases, with_vendor=True, sort=False, benchmark=benchmark_id
+    )
+    search = _describe_search(request, response, search_databases, len(databases))
+    text = markdown_pages.database_list(table, search, bool(extra_storage_size))
+    return _list_response(text, response)
+
+
+# included after the search endpoints, so the tag follows "Query Resources" in the docs
+app.include_router(routers.markdown.router, prefix="/text", tags=["Web Pages as Text"])
+
+
 @app.get(
     "/server_prices",
     tags=["Query Resources"],
     dependencies=[Depends(heavy_job_dep)],
+    deprecated=True,
 )
 def search_server_prices(
     response: Response,
@@ -1754,12 +1926,13 @@ def search_server_prices(
     add_total_count_header: options.add_total_count_header = False,
     db: Session = Depends(get_db),
 ) -> List[ServerPriceWithPKs]:
-    """Prices of server types per region, zone and allocation (planned for retirement).
+    """Prices of server types per region, zone and allocation (deprecated).
 
-    **Planned for retirement:** this endpoint will be removed in the future, so
-    do not build new integrations on it. Use `/servers` to search server types
-    with their best price, and `/server/{vendor}/{server}/prices` for the prices
-    of a single server type.
+    **Deprecated:** this endpoint will be removed, so do not build new
+    integrations on it. Use `/servers` to search server types with their best
+    price, `/server/{vendor}/{server}/prices` for the prices of a single server
+    type, and the `/table/server_prices` dump or the `/snapshot` files (API key
+    required) for all prices.
 
     Returns one item per server type, zone and allocation (spot or on-demand)
     combination, so a single server type can have many results. Prices are

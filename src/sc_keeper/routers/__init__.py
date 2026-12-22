@@ -3,6 +3,7 @@ from . import (  # noqa: F401
     ai,
     database,
     inspector,
+    markdown,
     server,
     snapshot,
     table_metadata,

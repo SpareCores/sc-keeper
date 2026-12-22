@@ -189,3 +189,6 @@ def test_table_server_meta():
         assert field["name"]
         assert field["description"] is not None
         assert field["category"] in VALID_CATEGORIES
+    fields = {field["id"]: field for field in data["fields"]}
+    assert fields["hw_virt"]["name"] == "Hardware Virtualization"
+    assert fields["average_time_to_start"]["unit"] == "seconds"

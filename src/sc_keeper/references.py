@@ -404,12 +404,43 @@ class ServerPricePKs(ServerPriceBase):
     zone: ZoneBase
 
 
+class ServerFaq(BaseModel):
+    """A frequently asked question about a server, with its answer."""
+
+    id: str = Field(description="Stable key of the question, e.g. `specs` or `price`.")
+    question: str = Field(description="The question.")
+    answer: str = Field(description="The answer as plain text.")
+    answer_html: str = Field(
+        description="The answer as HTML, with links only (absolute URLs)."
+    )
+
+
+ServerFaq.model_config["json_schema_extra"] = {
+    "examples": [
+        {
+            "id": "family",
+            "question": "Are there any other sized servers in the General Purpose server family?",
+            "answer": "Yes! In addition to the m7g.2xlarge server, the General Purpose server family includes 1 other size: m7g.4xlarge (aws).",
+            "answer_html": 'Yes! In addition to the m7g.2xlarge server, the General Purpose server family includes 1 other size: <a href="https://sparecores.com/server/aws/m7g.4xlarge">m7g.4xlarge (aws)</a>.',
+        }
+    ]
+}
+
+
 class RegionPKs(RegionBase):
     vendor: VendorBase
 
 
 class RegionBaseWithPKs(RegionBase):
     country: CountryBase
+
+
+class ServerPriceWithMonthly(ServerPriceBase):
+    price_monthly: Optional[float] = Field(
+        default=None,
+        description="Monthly price of on-demand servers for 730 hours, considering "
+        "the price tiers (e.g. monthly caps). Empty for spot and inactive prices.",
+    )
 
 
 class ServerPriceWithPKs(ServerPriceBase):

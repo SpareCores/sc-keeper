@@ -61,7 +61,13 @@ def _get_name(server_column_name: str) -> str:
     mapping = {
         "vcpus": "vCPUs",
         "cpus": "CPUs",
-        "ipv4": "IPv4",
+        "ecpus": "Effective CPU Cores",
+        "hw_virt": "Hardware Virtualization",
+        "memory_amount_actual": "Measured Memory Amount",
+        # included in the price of the server, not a limit
+        "ipv4": "Included IPv4 Addresses",
+        "inbound_traffic": "Included Inbound Traffic",
+        "outbound_traffic": "Included Outbound Traffic",
     }
     if server_column_name in mapping:
         return mapping[server_column_name]
@@ -88,7 +94,7 @@ def _get_unit(server_column_name: str) -> str:
         "cpu_l3_cache_total": "KiB",
         "memory_amount": "MiB",
         "memory_amount_actual": "MiB",
-        "memory_speed": "Mhz",
+        "memory_speed": "MHz",
         "accelerator_memory_min": "MiB",
         "accelerator_memory_total": "MiB",
         "storage_size": "GB",
@@ -102,6 +108,8 @@ def _get_unit(server_column_name: str) -> str:
         "network_storage_speed_max": "Gbps",
         "inbound_traffic": "GB/month",
         "outbound_traffic": "GB/month",
+        "scalability": "%",
+        "average_time_to_start": "seconds",
     }
     if server_column_name in mapping:
         return mapping[server_column_name]

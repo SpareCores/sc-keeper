@@ -26,6 +26,20 @@ Breaking changes:
 
 New features:
 
+- Text copies (in Markdown) of the sparecores.com data pages for LLMs and agents,
+  under `/text` plus the page's path: `/text/server/{vendor}/{server}`,
+  `/text/database/{vendor}/{database}` and `/text/vendor/{vendor}` (any status but
+  archived), `/text/vendors`, `/text/regions`, `/text/servers` and `/text/databases`
+  (the filters of `/servers` and `/databases` as a table, at most 1000 rows), and
+  `/text/servers/compare` and `/text/databases/compare` (up to 10 servers or databases
+  side by side). They return `text/markdown` with prices in USD and a `Link` header to
+  the HTML page (except for the filtered tables and comparisons), plain-text errors, a
+  15-minute cache TTL (5 minutes for 404), and cost 3 to 10 rate-limit credits (#144)
+- `/server/{vendor}/{server}/faq` endpoint: the frequently asked questions of a
+  server's sparecores.com page, with the answers as plain text (`answer`) and as HTML
+  with links only (`answer_html`) (#144)
+- `only_active` parameter of `/database/{vendor}/{database}/prices` to also get the
+  last known prices of a database that is no longer available (#144)
 - `categories` filter of `/servers`: servers in any of the selected categories (e.g.
   `GPU Accelerated`, `Burstable & Budget`), as listed in `categories` of
   `/server/{vendor}/{server}/descriptions`; servers without a description never match
@@ -36,6 +50,20 @@ New features:
 
 Improvements:
 
+- New `price_monthly` field in `/server/{vendor}/{server}/prices`: the monthly price of
+  on-demand servers for 730 hours, considering the price tiers, e.g. the monthly caps of
+  `hcloud` and `upcloud` (#144)
+- `/server_prices` marked as deprecated in the API docs, as it will be removed: use
+  `/servers` for the best price of server types, `/server/{vendor}/{server}/prices`
+  for the prices of a server type, and `/table/server_prices` or the `/snapshot`
+  files (API key required) for all prices (#144)
+- `specs` method of `/server/{vendor}/{server}/similar_servers/{by}/{num}` orders the
+  servers with equally close specs by how close their SCore is, the ones without a SCore
+  last, instead of alphabetically, which listed mostly the servers of a single vendor
+  (#144)
+- Clearer field names and units in `/table/server/meta`, e.g. `Hardware Virtualization`
+  instead of `Hw Virt`, `Included Outbound Traffic` instead of `Outbound Traffic`, and
+  the unit of `average_time_to_start` and `scalability` (#144)
 - `/benchmark_score_stats` marked as deprecated in the API docs: it is getting slower
   as the data grows and will be removed soon (#138)
 - `/debug` responds in milliseconds instead of about 5 seconds, as it is computed
@@ -70,6 +98,17 @@ Fixes:
   `benchmark_score_min`, `benchmark_score_per_price_min` and `continuous_backups_min`
   filters of `/databases`, is applied instead of ignored, so it drops the servers and
   databases without a value (#140)
+- `score` of `/servers` (with `only_orderable=false`) and the `similar_servers` endpoint
+  is filled in for the servers with benchmark scores but without a current price, so
+  the `benchmark_score_stressng_cpu_min` filter and the `score` method also find these;
+  so is `selected_benchmark_score` of `/servers` (#144)
+- `family` method of `/server/{vendor}/{server}/similar_servers/{by}/{num}` returns no
+  servers for a server without a known family, instead of the unrelated servers of the
+  vendor without a family (#144)
+- `min_price_spot`, `min_price_ondemand` and the other prices of `/servers` and
+  `/databases` filtered by `countries`, `regions` or `vendor_regions` are empty when there
+  is no such price in the selected regions, instead of showing the price of another region
+  (#144)
 
 ## November 2026
 

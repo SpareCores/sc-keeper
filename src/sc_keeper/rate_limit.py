@@ -22,6 +22,16 @@ DEFAULT_CREDIT_COST = int(environ.get("RATE_LIMIT_DEFAULT_CREDIT_COST", 1))
 # custom credit costs per request path patterns, e.g.
 # "/expensive"=5 means that a request to any endpoint starting with "/expensive" costs 5 credits
 CUSTOM_RATE_LIMIT_COSTS: dict[str, int] = {
+    # the first matching prefix applies, so longer prefixes go first
+    "/text/servers/compare": 10,
+    "/text/databases/compare": 10,
+    "/text/servers": 5,
+    "/text/databases": 5,
+    "/text/vendor/": 5,
+    "/text/vendors": 3,
+    "/text/regions": 3,
+    "/text/server/": 3,
+    "/text/database/": 3,
     "/servers": 3,
     "/databases": 3,
     "/server_prices": 5,

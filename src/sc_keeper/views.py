@@ -8,7 +8,13 @@ from sc_crawler.table_bases import (
     ScModel,
 )
 from sc_crawler.table_fields import Allocation, ResourceType, Status
-from sc_crawler.tables import BenchmarkScore, DatabasePrice, ServerPrice, is_table
+from sc_crawler.tables import (
+    BenchmarkScore,
+    DatabasePrice,
+    Server,
+    ServerPrice,
+    is_table,
+)
 from sqlmodel import Field, Session, case, func, select
 
 from .currency import currency_converter as cc
@@ -117,9 +123,10 @@ class ServerExtra(ServerExtraBase, table=True):
             .order_by(ServerPrice.vendor_id, ServerPrice.server_id)
             .subquery()
         )
+        # all servers, as some have scores but no active price, or the other way round
         query = select(
-            price.c.vendor_id,
-            price.c.server_id,
+            Server.vendor_id,
+            Server.server_id,
             scoren.c.score,
             case(
                 ((price.c.min_price.is_(None)) | (price.c.min_price == 0), None),
@@ -130,17 +137,14 @@ class ServerExtra(ServerExtraBase, table=True):
             price.c.min_price_spot,
             price.c.min_price_ondemand,
             price.c.min_price_ondemand_monthly,
-        ).select_from(
-            price.outerjoin(
-                score1,
-                (price.c.vendor_id == score1.c.vendor_id)
-                & (price.c.server_id == score1.c.server_id),
-            ).outerjoin(
-                scoren,
-                (price.c.vendor_id == scoren.c.vendor_id)
-                & (price.c.server_id == scoren.c.server_id),
-            )
         )
+        for subquery in (price, score1, scoren):
+            query = query.join(
+                subquery,
+                (Server.vendor_id == subquery.c.vendor_id)
+                & (Server.server_id == subquery.c.server_id),
+                isouter=True,
+            )
 
         return query
 

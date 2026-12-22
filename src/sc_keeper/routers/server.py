@@ -1,4 +1,5 @@
 from contextlib import suppress
+from dataclasses import dataclass
 from typing import Annotated, List, Literal
 
 from fastapi import (
@@ -17,6 +18,7 @@ from sc_crawler.tables import (
     Server,
     ServerDescription,
     ServerPrice,
+    Vendor,
 )
 from sqlalchemy.orm import contains_eager
 from sqlmodel import Session, and_, func, not_, select
@@ -33,8 +35,15 @@ from ..helpers import (
     update_server_price_currency,
     vendor_region_filter,
 )
+from ..markdown.faq import Faq, build_server_faqs
+from ..markdown.format import region_name
 from ..queries import gen_benchmark_query, gen_live_price_query
-from ..references import BestPriceAllocation, ServerPKs
+from ..references import (
+    BestPriceAllocation,
+    ServerFaq,
+    ServerPKs,
+    ServerPriceWithMonthly,
+)
 from ..validators import check_currency, check_filter_limits
 
 router = APIRouter()
@@ -42,12 +51,22 @@ router = APIRouter()
 # other servers needed in a series to list it instead of the (broader) family
 MIN_SAME_SERIES_SERVERS = 3
 
+MAX_SAME_FAMILY_SERVERS = 25
+"""The most servers listed of a family, which can have hundreds, on the page of a server;
+a series is always listed in full."""
+
 
 @router.get("/v2/server/{vendor}/{server}")
 def get_server_without_relations(server_args: options.server_args) -> ServerBase:
     """Query a single server by its vendor id and either the server id or its API reference."""
     vendor_id, server_id = server_args
     return get_server_dict(vendor_id, server_id)
+
+
+def _get_score(server: Server, db: Session) -> float | None:
+    """The multi-core SCore of a server."""
+    extra = db.get(ServerExtra, (server.vendor_id, server.server_id))
+    return extra.score if extra else None
 
 
 @router.get("/server/{vendor}/{server}/similar_servers/{by}/{num}")
@@ -86,10 +105,12 @@ def get_similar_servers(
     same instance type. When the series of the provided server is
     unknown or has only a few other servers, it falls back to the
     servers from the same family (e.g. "General Purpose"), which is a
-    broader category.
+    broader category. Without a known family, no servers are returned.
 
     The "specs" approach will prioritize the number of
-    GPUs, then CPUs, lastly the amount of memory.
+    GPUs, then CPUs, lastly the amount of memory. Servers with
+    equally close specs are ordered by how close their multi-core
+    SCore is, the ones without a SCore last.
 
     The "score" method will find the servers with the closest
     performance using the multi-core SCore.
@@ -193,6 +214,8 @@ def get_similar_servers(
                     & (Server.server_id == live_price_query.c.server_id),
                 )
             use_series = db.exec(series_count_query).one() >= MIN_SAME_SERIES_SERVERS
+        if not use_series and not serverobj.family:
+            return []
         query = (
             query.where(Server.vendor_id == serverobj.vendor_id)
             .where(same_series if use_series else Server.family == serverobj.family)
@@ -203,15 +226,13 @@ def get_similar_servers(
         query = query.order_by(
             func.abs(Server.accelerator_count - serverobj.accelerator_count) * 10e6
             + func.abs(Server.vcpus - serverobj.vcpus) * 10e3
-            + func.abs(Server.memory_amount - serverobj.memory_amount) / 1e03
+            + func.abs(Server.memory_amount - serverobj.memory_amount) / 1e03,
+            ServerExtra.score.is_(None),
+            func.abs(ServerExtra.score - _get_score(serverobj, db)),
         )
 
     if by == "score":
-        baseline_score = db.exec(
-            select(ServerExtra.score)
-            .where(ServerExtra.vendor_id == serverobj.vendor_id)
-            .where(ServerExtra.server_id == serverobj.server_id)
-        ).first()
+        baseline_score = _get_score(serverobj, db)
         if baseline_score is None:
             return []
         query = query.where(ServerExtra.score.isnot(None)).order_by(
@@ -429,8 +450,11 @@ def get_server_prices(
     currency: options.currency = "USD",
     only_active: options.only_active = True,
     db: Session = Depends(get_db),
-) -> List[ServerPrice]:
-    """Query the prices of a single server by its vendor id and server id."""
+) -> List[ServerPriceWithMonthly]:
+    """Query the prices of a single server by its vendor id and server id.
+
+    On-demand prices include the monthly price (`price_monthly`), which considers the
+    price tiers, e.g. the monthly cap of some vendors."""
     vendor_id, server_id = server_args
 
     check_currency(currency)
@@ -455,7 +479,11 @@ def get_server_prices(
 
     prices = []
     for price in results:
-        price = ServerPrice.model_validate(price.model_dump())
+        # model_dump copies the price tiers, as the currency conversion updates them in
+        # place; it leaves out price_monthly, which is added by sc-keeper
+        price = ServerPriceWithMonthly.model_validate(
+            price.model_dump() | {"price_monthly": price.price_monthly}
+        )
         prices.append(update_server_price_currency(price, currency))
 
     return prices
@@ -509,3 +537,118 @@ def get_server_descriptions(
         raise HTTPException(status_code=404, detail="Server description not found")
 
     return description
+
+
+@dataclass
+class ServerDetails:
+    """Everything shown on the page of a server, from the route functions above."""
+
+    server: dict
+    vendor: Vendor
+    prices: List[ServerPriceWithMonthly]
+    """Prices in USD: the active ones, or the last known ones when none is active."""
+    last_known_prices: bool
+    benchmarks: List[dict]
+    description: ServerDescription | None
+    similar_by_family: List[ServerPKs]
+    """The other sizes in the series, or the closest ones in the family."""
+    family_size: int
+    """Number of all other sizes in the series or family."""
+    similar_by_specs: List[ServerPKs]
+    similar_by_score: List[ServerPKs]
+    """Servers with the closest multi-core SCore (none if the server has no SCore)."""
+    regions: dict[str, Region]
+    """The regions of the vendor by ID."""
+
+    def faqs(self) -> List[Faq]:
+        region_ids = {p.region_id for p in self.prices}
+        region_names = sorted(
+            region_name(self.regions[r]) for r in region_ids if r in self.regions
+        )
+        return build_server_faqs(
+            self.server,
+            self.vendor,
+            self.prices,
+            not self.last_known_prices,
+            self.benchmarks,
+            region_names,
+            self.similar_by_family,
+            self.family_size,
+            self.similar_by_specs,
+            self.similar_by_score,
+        )
+
+
+def _closest_sizes(server: dict, others: List[ServerPKs]) -> List[ServerPKs]:
+    """All servers of the same series, or the ones of the family with the closest number
+    of vCPUs and amount of memory, in the original order."""
+    if server["series"] and all(o.series == server["series"] for o in others):
+        return others
+    closest = sorted(
+        others,
+        key=lambda o: (
+            abs((o.vcpus or 0) - (server["vcpus"] or 0)),
+            abs((o.memory_amount or 0) - (server["memory_amount"] or 0)),
+        ),
+    )[:MAX_SAME_FAMILY_SERVERS]
+    return [o for o in others if o in closest]
+
+
+def get_server_details(
+    request: Request, vendor_id: str, server_id: str, db: Session
+) -> ServerDetails:
+    """Collect the data of a server page, for its FAQ and its Markdown copy."""
+    server = get_server_dict(vendor_id, server_id)
+    server_args = (vendor_id, server["server_id"])
+    prices = get_server_prices(request, server_args, only_active=False, db=db)
+    active_prices = [p for p in prices if p.status == Status.ACTIVE]
+    # all other sizes (num=None is no limit), unlike on the web page
+    family = get_similar_servers(
+        request, vendor_id, server["server_id"], "family", None, db=db
+    )
+    try:
+        description = get_server_descriptions(server_args, db=db)
+    except HTTPException:
+        description = None
+    return ServerDetails(
+        server=server,
+        vendor=db.get(Vendor, vendor_id),
+        prices=active_prices or prices,
+        last_known_prices=not active_prices and bool(prices),
+        benchmarks=get_server_benchmarks(server_args, db=db),
+        description=description,
+        similar_by_family=_closest_sizes(server, family),
+        family_size=len(family),
+        similar_by_specs=get_similar_servers(
+            request, vendor_id, server["server_id"], "specs", 7, db=db
+        ),
+        similar_by_score=get_similar_servers(
+            request, vendor_id, server["server_id"], "score", 7, db=db
+        ),
+        regions={
+            r.region_id: r
+            for r in db.exec(select(Region).where(Region.vendor_id == vendor_id))
+        },
+    )
+
+
+@router.get("/server/{vendor}/{server}/faq")
+def get_server_faq(
+    request: Request,
+    server_args: options.server_args,
+    db: Session = Depends(get_db),
+) -> List[ServerFaq]:
+    """Frequently asked questions about a server, as on its sparecores.com page.
+
+    The `id` of each question is stable: `what`, `specs`, `speed`, `price`,
+    `provider`, `regions`, `family` and `similar`; questions without data (e.g. no
+    benchmarks or prices) are left out. `answer` is plain text, and `answer_html`
+    is the same with links (`<a href>` with absolute URLs) and no other markup.
+    """
+    details = get_server_details(request, *server_args, db)
+    return [
+        ServerFaq(
+            id=faq.id, question=faq.question, answer=faq.text(), answer_html=faq.html()
+        )
+        for faq in details.faqs()
+    ]

@@ -2,8 +2,8 @@
 
 import pytest
 from fastapi.testclient import TestClient
-from sc_crawler.table_fields import Status
-from sc_crawler.tables import Region
+from sc_crawler.table_fields import Allocation, Status
+from sc_crawler.tables import Region, ServerPrice
 from sqlmodel import select
 
 from sc_keeper.api import app
@@ -386,6 +386,30 @@ class TestFiltering:
         data, _ = get_servers(memory_per_vcpu_min=4, memory_per_vcpu_max=4, limit=25)
         assert data
         assert all(s["memory_amount"] == 4 * 1024 * s["vcpus"] for s in data)
+
+    def test_no_price_from_other_regions(self):
+        """A server without a spot price in the selected region has none in the
+        response either, even if it has one elsewhere."""
+        with session.sessionmaker as db:
+            spot = {
+                (p.server_id, p.region_id)
+                for p in db.exec(
+                    select(ServerPrice.server_id, ServerPrice.region_id)
+                    .where(ServerPrice.vendor_id == "alicloud")
+                    .where(ServerPrice.allocation == Allocation.SPOT)
+                    .where(ServerPrice.status == Status.ACTIVE)
+                )
+            }
+        data, _ = get_servers(vendor_regions=["alicloud~eu-central-1"], limit=-1)
+        with_spot = {
+            server_id for server_id, region in spot if region == "eu-central-1"
+        }
+        elsewhere = {server_id for server_id, _ in spot} - with_spot
+        assert elsewhere & {s["server_id"] for s in data}
+        for server in data:
+            has_spot = server["min_price_spot"] is not None
+            assert has_spot == (server["server_id"] in with_spot)
+            assert server["price_breakdown"]["compute_min_price"] is not None
 
     def test_countries_filter(self):
         """Country filter should reduce the result set compared to unfiltered."""
