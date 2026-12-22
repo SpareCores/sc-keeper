@@ -232,7 +232,8 @@ def test_server_prices_with_params(params, totals):
 )
 def test_server_prices_stressng_score_min_zero(param):
     """Zero is a valid lower bound: drops the prices of servers without SCore."""
-    params = {"vendor": ["hcloud"], "limit": -1, "add_total_count_header": True}
+    # a vendor with priced servers both with and without SCore
+    params = {"vendor": ["oci"], "limit": -1, "add_total_count_header": True}
 
     def price_key(p):
         return (p["server_id"], p["region_id"], p["zone_id"], p["allocation"])
