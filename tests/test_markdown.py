@@ -338,6 +338,7 @@ def test_underlying_server_is_shown_by_api_reference():
             .limit(1)
         ).first()
     vendor = client.get(f"/text/vendor/{database.vendor_id}").text
+    assert re.search(r"^## Databases \([1-9]\d*\)$", vendor, re.MULTILINE)
     row = next(
         line for line in vendor.splitlines() if f"/{database.api_reference}.md" in line
     )

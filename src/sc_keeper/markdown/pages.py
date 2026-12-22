@@ -618,6 +618,7 @@ def vendor_page(
     region_counts: dict,
     servers: list,
     databases_table: str,
+    database_count: int,
     storages: list,
 ) -> str:
     """The Markdown copy of a vendor page.
@@ -628,6 +629,7 @@ def vendor_page(
         region_counts: number of zones, servers and databases, see `region_table`.
         servers: `ServerWithScore` items of the vendor.
         databases_table: the table of the databases of the vendor (empty if none).
+        database_count: the number of databases in the table.
         storages: the `Storage` types of the vendor.
     """
     url = page_url("vendor", vendor.vendor_id)
@@ -678,7 +680,9 @@ def vendor_page(
             )
             if servers
             else "",
-            join("## Databases", databases_table) if databases_table else "",
+            join(f"## Databases ({database_count})", databases_table)
+            if databases_table
+            else "",
             join(f"## Storage types ({len(storages)})", storage_table(storages))
             if storages
             else "",

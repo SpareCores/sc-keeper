@@ -235,16 +235,14 @@ def vendor_markdown(
     storages = db.exec(
         select(Storage).where(Storage.vendor_id == vendor, not_archived(Storage.status))
     ).all()
+    databases = databases_with_prices(db, Database.vendor_id == vendor)
     text = pages.vendor_page(
         vendor_obj,
         regions,
         region_counts(db, vendor),
         servers_with_scores(db, Server.vendor_id == vendor),
-        databases_table(
-            db,
-            databases_with_prices(db, Database.vendor_id == vendor),
-            with_vendor=False,
-        ),
+        databases_table(db, databases, with_vendor=False),
+        len(databases),
         storages,
     )
     return markdown_response(text, page_url("vendor", vendor))
