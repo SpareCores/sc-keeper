@@ -1814,6 +1814,17 @@ def _describe_search(request: Request, response: Response, search, count: int) -
     return "\n".join(lines)
 
 
+def _list_response(
+    text: str, search_response: Response
+) -> routers.markdown.MarkdownResponse:
+    """The Markdown of a list, with the total count header set by the search, as FastAPI
+    drops the headers of the injected response when another one is returned."""
+    response = routers.markdown.markdown_response(text)
+    if total := search_response.headers.get("X-Total-Count"):
+        response.headers["X-Total-Count"] = total
+    return response
+
+
 @app.get(
     "/text/servers",
     tags=["Web Pages as Text"],
@@ -1834,9 +1845,10 @@ def search_servers_markdown(
     Used for the curated server lists of sparecores.com, which add their own title and
     `Link` header."""
     search = _describe_search(request, response, search_servers, len(servers))
-    return routers.markdown.markdown_response(
-        markdown_pages.server_list(servers, search, best_price_allocation, benchmark_id)
+    text = markdown_pages.server_list(
+        servers, search, best_price_allocation, benchmark_id
     )
+    return _list_response(text, response)
 
 
 @app.get(
@@ -1860,9 +1872,8 @@ def search_databases_markdown(
         db, databases, with_vendor=True, sort=False, benchmark=benchmark_id
     )
     search = _describe_search(request, response, search_databases, len(databases))
-    return routers.markdown.markdown_response(
-        markdown_pages.database_list(table, search, bool(extra_storage_size))
-    )
+    text = markdown_pages.database_list(table, search, bool(extra_storage_size))
+    return _list_response(text, response)
 
 
 # included after the search endpoints, so the tag follows "Query Resources" in the docs

@@ -57,7 +57,15 @@ def test_auth_inactive_token(client_with_auth):
             "/healthcheck", headers={"Authorization": "Bearer invalid_token"}
         )
         assert response.status_code == 401
-        assert "Invalid or expired token" in response.text
+        assert response.json() == {"detail": "Invalid or expired token"}
+        # the errors of the text pages are plain text
+        response = client.get(
+            "/text/vendors", headers={"Authorization": "Bearer invalid_token"}
+        )
+        assert response.status_code == 401
+        assert response.headers["content-type"].startswith("text/plain")
+        assert response.headers["www-authenticate"] == "Bearer"
+        assert response.text == "Invalid or expired token"
 
 
 def test_auth_token_missing_scope(monkeypatch):

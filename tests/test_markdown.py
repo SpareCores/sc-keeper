@@ -6,6 +6,7 @@ pages, not their numbers.
 
 import re
 from collections import Counter
+from itertools import dropwhile, takewhile
 from unittest.mock import patch
 
 import pytest
@@ -32,7 +33,7 @@ from sqlmodel import func, select
 
 from sc_keeper.api import app
 from sc_keeper.database import session
-from sc_keeper.helpers import get_server_dicts
+from sc_keeper.helpers import get_database_dicts, get_server_dicts
 from sc_keeper.markdown.benchmark_tables import (
     EXCLUDED_BENCHMARKS,
     Resource,
@@ -623,10 +624,10 @@ def test_compare_databases_shows_current_prices_only():
 
 def _first_table(text):
     """The rows of the first table of a page as dicts."""
+    lines = dropwhile(lambda line: not line.startswith("|"), text.splitlines())
     header, _, *rows = [
         [c.strip() for c in line.split("|")[1:-1]]
-        for line in text.splitlines()
-        if line.startswith("|")
+        for line in takewhile(lambda line: line.startswith("|"), lines)
     ]
     return [dict(zip(header, row, strict=True)) for row in rows]
 
@@ -751,8 +752,10 @@ def test_list_describes_the_search():
         "unknown": "not a filter",
         "limit": 5,
     }
-    text = client.get("/text/servers", params=params).text
+    response = client.get("/text/servers", params=params)
+    text = response.text
     total = client.get("/servers", params=params).headers["X-Total-Count"]
+    assert response.headers["X-Total-Count"] == total
     assert "`vendor=aws`, `vendor=hcloud`, `best_price_allocation=" in text
     assert "- Order: `score`, desc" in text
     assert f"- Results: 5 on page 1, {total} in total" in text
@@ -888,6 +891,17 @@ def test_compare_servers_dropped_by_a_data_update():
         )
     assert response.status_code == 404
     assert response.text == "Unknown server(s): aws/dropped"
+
+
+def test_database_dropped_by_a_data_update():
+    with patch.dict(get_database_dicts()["aws"], dropped={"database_id": "dropped"}):
+        for path in (
+            "/text/database/aws/dropped",
+            "/text/databases/compare?database=aws/dropped",
+        ):
+            response = client.get(path)
+            assert response.status_code == 404
+            assert response.text == "Database not found"
 
 
 def test_validation_errors_are_shown_once():

@@ -7,6 +7,7 @@ from sc_crawler.table_fields import ResourceType, Status
 from sc_crawler.tables import (
     Benchmark,
     BenchmarkScore,
+    Database,
     DatabasePrice,
     DatabaseStorage,
     Region,
@@ -137,6 +138,10 @@ def get_database_details(
     """Collect the data of a database page, for its Markdown copy."""
     database = get_database_dict(vendor_id, database_id)
     database_args = (vendor_id, database["database_id"])
+    # the cached lookup of the names might still have a database dropped by a data update
+    current = db.get(Database, database_args)
+    if current is None or current.status == Status.ARCHIVED:
+        raise HTTPException(status_code=404, detail="Database not found")
     prices = get_database_prices(request, database_args, only_active=False, db=db)
     active_prices = [p for p in prices if p.status == Status.ACTIVE]
     server = None

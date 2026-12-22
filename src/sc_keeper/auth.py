@@ -10,7 +10,8 @@ from threading import Lock
 from typing import Any, Awaitable, Callable, Optional
 
 import httpx
-from fastapi import HTTPException, Request, Response, Security, status
+from fastapi import HTTPException, Request, Security, status
+from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -704,13 +705,17 @@ class AuthGuardMiddleware(BaseHTTPMiddleware):
             and bool(request.headers.get("Authorization"))
             and not bool(request.state.user)
         ):
-            return Response(
+            detail = "Invalid or expired token"
+            headers = {"WWW-Authenticate": "Bearer"}
+            # the errors of the text pages are plain text
+            if request.url.path.startswith("/text/"):
+                return PlainTextResponse(
+                    detail, status_code=status.HTTP_401_UNAUTHORIZED, headers=headers
+                )
+            return JSONResponse(
+                {"detail": detail},
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                content='{"detail":"Invalid or expired token"}',
-                headers={
-                    "Content-Type": "application/json",
-                    "WWW-Authenticate": "Bearer",
-                },
+                headers=headers,
             )
         response = await call_next(request)
         return response
