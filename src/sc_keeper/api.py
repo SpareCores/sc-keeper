@@ -52,6 +52,7 @@ from .helpers import (
     _MONTHLY_PRICE_NDIGITS,
     _PRICE_NDIGITS,
     add_extra_to_price,
+    count_rows,
     get_sort_key_for_benchmark_configs,
     mapped_class_has_column,
     not_archived,
@@ -872,78 +873,6 @@ def search_servers(
         "selected_benchmark_score_per_price": _live_price_order_min_price,
     }
 
-    # count all records to be returned in header
-    if add_total_count_header:
-        query = select(func.count()).select_from(Server)
-        if (
-            only_active
-            or only_orderable
-            or benchmark_score_stressng_cpu_min is not None
-            or benchmark_score_per_price_stressng_cpu_min is not None
-            or benchmark_score_per_price_min is not None
-            or price_max is not None
-            or best_price_allocation != BestPriceAllocation.ANY
-            or (
-                order_by
-                in [
-                    "score_per_price",
-                    "min_price",
-                    "min_price_ondemand",
-                    "min_price_spot",
-                    "selected_benchmark_score_per_price",
-                ]
-            )
-        ):
-            query = query.join(
-                ServerExtra,
-                (Server.vendor_id == ServerExtra.vendor_id)
-                & (Server.server_id == ServerExtra.server_id),
-                isouter=True,
-            )
-        if benchmark_filtered or (
-            order_by
-            in ["selected_benchmark_score", "selected_benchmark_score_per_price"]
-        ):
-            query = query.join(
-                benchmark_query,
-                (Server.vendor_id == benchmark_query.c.vendor_id)
-                & (Server.server_id == benchmark_query.c.server_id),
-                isouter=True,
-            )
-        if live_price_query is not None:
-            query = query.join(
-                live_price_query,
-                (Server.vendor_id == live_price_query.c.vendor_id)
-                & (Server.server_id == live_price_query.c.server_id),
-                isouter=True,
-            )
-        if inbound_traffic_query is not None:
-            query = query.join(
-                inbound_traffic_query,
-                Server.vendor_id == inbound_traffic_query.c.vendor_id,
-            )
-        if outbound_traffic_query is not None:
-            query = query.join(
-                outbound_traffic_query,
-                Server.vendor_id == outbound_traffic_query.c.vendor_id,
-            )
-        if storage_query is not None:
-            query = query.join(
-                storage_query,
-                (Server.vendor_id == storage_query.c.vendor_id)
-                & (Server.server_id == storage_query.c.server_id),
-            )
-        for condition in conditions:
-            query = query.where(condition)
-        if live_price_query is not None:
-            if order_by in _live_price_order_fields:
-                query = query.where(
-                    getattr(
-                        live_price_query.c, _live_price_order_fields[order_by]
-                    ).isnot(None)
-                )
-        response.headers["X-Total-Count"] = str(db.exec(query).one())
-
     # actual query
     select_cols = [Server, ServerExtra]
     if benchmark_id:
@@ -1025,6 +954,10 @@ def search_servers(
                     None
                 )
             )
+
+    # count all records to be returned in header
+    if add_total_count_header:
+        response.headers["X-Total-Count"] = str(count_rows(db, query))
 
     # ordering
     if order_by:
@@ -1480,67 +1413,6 @@ def search_databases(
         or network_storage_speed_max_min
     )
 
-    if add_total_count_header:
-        query = select(func.count()).select_from(Database)
-        if needs_server_join:
-            query = query.join(
-                Server,
-                (Database.vendor_id == Server.vendor_id)
-                & (Database.server_id == Server.server_id),
-            )
-        if (
-            only_active
-            or only_orderable
-            or benchmark_score_per_price_min is not None
-            or order_by
-            in [
-                "min_price",
-                "min_price_ondemand",
-                "min_price_ondemand_monthly",
-                "selected_benchmark_score_per_price",
-            ]
-        ):
-            query = query.join(
-                DatabaseExtra,
-                (Database.vendor_id == DatabaseExtra.vendor_id)
-                & (Database.database_id == DatabaseExtra.database_id),
-                isouter=True,
-            )
-        if (
-            benchmark_score_min is not None or benchmark_score_per_price_min is not None
-        ) or (
-            order_by
-            in ["selected_benchmark_score", "selected_benchmark_score_per_price"]
-        ):
-            query = query.join(
-                benchmark_query,
-                (Database.vendor_id == benchmark_query.c.vendor_id)
-                & (Database.database_id == benchmark_query.c.database_id),
-                isouter=True,
-            )
-        if live_price_query is not None:
-            query = query.join(
-                live_price_query,
-                (Database.vendor_id == live_price_query.c.vendor_id)
-                & (Database.database_id == live_price_query.c.database_id),
-                isouter=True,
-            )
-        if storage_query is not None:
-            query = query.join(
-                storage_query,
-                (Database.vendor_id == storage_query.c.vendor_id)
-                & (Database.database_id == storage_query.c.database_id),
-            )
-        for condition in conditions:
-            query = query.where(condition)
-        if live_price_query is not None and order_by in _live_price_order_fields:
-            query = query.where(
-                getattr(live_price_query.c, _live_price_order_fields[order_by]).isnot(
-                    None
-                )
-            )
-        response.headers["X-Total-Count"] = str(db.exec(query).one())
-
     select_cols = [Database, DatabaseExtra]
     if benchmark_query is not None:
         select_cols.append(benchmark_query.c.benchmark_score)
@@ -1597,6 +1469,10 @@ def search_databases(
         query = query.where(
             getattr(live_price_query.c, _live_price_order_fields[order_by]).isnot(None)
         )
+
+    # count all records to be returned in header
+    if add_total_count_header:
+        response.headers["X-Total-Count"] = str(count_rows(db, query))
 
     if order_by:
         if order_by == "min_price":

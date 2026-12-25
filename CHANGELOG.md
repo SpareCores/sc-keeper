@@ -76,6 +76,10 @@ Fixes:
   `benchmark_score_min`, `benchmark_score_per_price_min` and `continuous_backups_min`
   filters of `/databases`, is applied instead of ignored, so it drops the servers and
   databases without a value (#140)
+- `X-Total-Count` header of `/databases` matches the number of results when
+  `best_price_allocation` is `ONDEMAND_ONLY` or `MONTHLY`, `only_orderable` is false and
+  the results are not ordered by price; it was about a thousand times too high, as the
+  count did not join the prices correctly (#145)
 
 ## November 2026
 

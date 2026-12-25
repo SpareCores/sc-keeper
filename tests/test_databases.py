@@ -928,6 +928,21 @@ class TestLivePaging:
         _, resp = get_live_databases(limit=1, add_total_count_header=True)
         assert int(resp.headers["x-total-count"]) > 1
 
+    @pytest.mark.parametrize(
+        "best_price_allocation", ["ANY", "ONDEMAND_ONLY", "MONTHLY"]
+    )
+    def test_total_count_matches_rows(self, best_price_allocation):
+        """The count uses the joins needed by the price filter in every combination."""
+        data, resp = get_live_databases(
+            only_orderable=False,
+            best_price_allocation=best_price_allocation,
+            order_by="vcpus",
+            limit=-1,
+            add_total_count_header=True,
+        )
+        assert data
+        assert int(resp.headers["x-total-count"]) == len(data)
+
     def test_no_total_count_by_default(self):
         _, resp = get_live_databases(limit=1)
         assert "x-total-count" not in resp.headers
