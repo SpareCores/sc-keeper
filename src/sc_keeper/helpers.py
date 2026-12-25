@@ -11,7 +11,7 @@ from sc_crawler.utils import nesteddefaultdict
 from sqlalchemy.exc import NoResultFound
 from sqlalchemy.inspection import inspect as sa_inspect
 from sqlalchemy.orm import contains_eager
-from sqlmodel import Session, and_, or_, select
+from sqlmodel import Session, and_, func, or_, select
 
 from .currency import currency_converter
 from .database import get_db
@@ -153,6 +153,14 @@ def vendor_region_filter(vendor_regions, model):
             for v, r in [vr.split("~", 1)]
         ]
     )
+
+
+def count_rows(db: Session, query) -> int:
+    """Count the rows of a query before ordering and pagination, for X-Total-Count.
+
+    Reuses the joins and filters of the query, so the count always matches its rows.
+    """
+    return db.scalar(query.with_only_columns(func.count(), maintain_column_froms=True))
 
 
 def add_extra_to_price(base_price, extra_price, ndigits):

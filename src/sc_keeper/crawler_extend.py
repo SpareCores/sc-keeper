@@ -6,7 +6,7 @@ from sc_crawler.table_fields import Allocation, PriceTier, Status
 from sc_crawler.tables import DatabasePrice, ServerPrice
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import column_property
-from sqlmodel import Column, Float, Session, select, text
+from sqlmodel import Column, Float, Session, func, select, text
 
 logger = logging.getLogger(__name__)
 
@@ -193,11 +193,13 @@ class ServerPriceExtender(TableExtender):
                     allocation=Allocation.ONDEMAND.name,
                 )
             )
-            # then calculate actual monthly capped prices based on tiers and update baseline if necessary
+            # then calculate actual monthly capped prices based on tiers and update baseline if necessary;
+            # loading only the prices with tiers, as this runs next to serving requests
             prices = session.exec(
                 select(ServerPrice)
                 .where(ServerPrice.status == Status.ACTIVE)
                 .where(ServerPrice.allocation == Allocation.ONDEMAND)
+                .where(func.json_array_length(ServerPrice.price_tiered) > 0)
             ).all()
             for price in prices:
                 monthly_price = calculate_tiered_price(
@@ -254,6 +256,7 @@ class DatabasePriceExtender(TableExtender):
                 select(DatabasePrice)
                 .where(DatabasePrice.status == Status.ACTIVE)
                 .where(DatabasePrice.allocation == Allocation.ONDEMAND)
+                .where(func.json_array_length(DatabasePrice.price_tiered) > 0)
             ).all()
             for price in prices:
                 monthly_price = calculate_tiered_price(

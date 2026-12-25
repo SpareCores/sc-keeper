@@ -143,10 +143,12 @@ def gen_benchmark_query(
     Args:
         benchmark_id: The ID of the benchmark to filter the benchmark scores by.
         benchmark_config: Optional[str]: The configuration of the benchmark to filter the benchmark scores by.
-        resource_type: SERVER or DATABASE; selects the matching resource_id column
-            via BenchmarkScore.server_id / .database_id hybrid helpers.
+        resource_type: SERVER or DATABASE; also names the resource ID column of the
+            subquery (server_id or database_id).
     """
-    resource_id_col = getattr(BenchmarkScore, f"{resource_type.value}_id")
+    # not the BenchmarkScore.server_id / .database_id hybrids: SQLite can't use an index
+    # on their CASE expression when joining this subquery, which is 5-10x slower
+    resource_id_col = BenchmarkScore.resource_id.label(f"{resource_type.value}_id")
     query = select(
         resource_id_col,
         BenchmarkScore.vendor_id,
