@@ -44,6 +44,8 @@ Improvements:
   under load), as it is computed once per data update (#142)
 - `/stats` filtered by `vendor` is up to 7 times faster for the vendors with the most
   benchmark scores (e.g. `azure` and `aws`) (#139)
+- Responses stay fast while the API loads a data update, instead of often taking more
+  than a second for a few seconds, once or twice an hour (#145)
 - `/stats` also counts storages, databases, database storages and their prices, and
   the traffic and IPv4 prices (`total_storages`, `total_storage_prices`,
   `total_traffic_prices`, `total_ipv4_prices`, `total_databases`,
