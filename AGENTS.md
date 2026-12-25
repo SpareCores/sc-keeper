@@ -109,6 +109,12 @@ Other tables: `Country`, `Vendor`, `Region`, `Zone`, `Storage`, `StoragePrice`,
   (single-core). To extract the family in SQL, see the `benchmark_family` case
   expression in `routers/administrative.py`.
 - Prices are stored in their source `currency`. Use the `Currency` view to convert to USD.
+- Every crawler table has a `content_hash` column (`sparecores-crawler` v0.14.0+),
+  used only by the crawler to detect changes, and empty in the published data. The
+  models exclude it from `model_dump()` and the response schemas, but code that lists
+  columns from the table definitions or `model_fields` must leave it out too (skip
+  the fields with `exclude=True`), e.g. `ServerColumns`, `/table/server/meta` and the
+  snapshots' `EXCLUDED_COLUMNS`.
 
 ### Status
 
